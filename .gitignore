@@ -8,3 +8,10 @@ outreach/
 .claude/settings.local.json
 *.pem
 *.key
+
+# rebuild (Python + React)
+backend/.venv/
+backend/*.db
+__pycache__/
+.pytest_cache/
+frontend/dist/

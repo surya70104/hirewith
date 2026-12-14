@@ -1,0 +1,35 @@
+// The hiring-manager form: [name, label, help, kind]. Kind 't' is a text area.
+export const SECTIONS = [
+  ['1. Role details', 'Core responsibilities, experience, skills and logistics.', [
+    ['title', 'Job title', '', 'i', 2],
+    ['description', 'Role description / responsibilities', '', 't', 4, 4],
+    ['mustHave', 'Must-have skills', 'comma separated', 'i', 2],
+    ['niceToHave', 'Nice-to-have skills', '', 'i', 2],
+    ['minYears', 'Minimum years of experience', '', 'i', 1],
+    ['maxYears', 'Maximum years', 'optional: profiles well above this score lower on experience', 'i', 1],
+    ['locations', 'Locations', 'comma separated', 'i', 1],
+    ['workMode', 'Work mode', 'onsite / hybrid / remote', 'i', 1],
+    ['salary', 'Salary range', '', 'i', 1],
+    ['headcount', 'Openings', '', 'i', 1],
+    ['hiringManager', 'Hiring manager', '', 'i', 1],
+    ['onBehalfOf', 'Partner company', 'if hiring on behalf of one', 'i', 1],
+    ['publicName', 'Public employer name', 'optional: hides the real company from applicants', 'i', 2],
+    ['officeLocation', 'Office location', 'private: applicants do not see it', 'i', 4],
+  ]],
+  ['2. Scoring & screening', 'How candidates are evaluated and ranked.', [
+    ['preferredCompanies', 'Preferred current or past employers', 'comma separated, adds to score', 'i', 2],
+    ['excludeTerms', 'Deal-breakers', 'comma separated, e.g. freelancer; lowers score', 'i', 2],
+    ['hardRequirements', 'Hard requirements', 'one per line; alternatives separated by |. Anyone missing a line scores 30 at most', 't', 4],
+    ['knowledgeMin', 'Knowledge pass mark, %', 'optional: below this the score is capped at 30', 'i', 2],
+    ['scoreWeights', 'Score weights', 'private; leave empty for the defaults', 'i', 2],
+    ['screeningQuestion', 'Required questions on the apply page', 'public; one per line, up to 10', 't', 2],
+    ['screeningRubric', 'Answer rubric', 'private; one line per question: ideas separated by ; alternatives by |', 't', 2],
+  ]],
+  ['3. Assignment & intro message', 'The take-home task and the first message to applicants.', [
+    ['assignmentQuestions', 'Assignment questions', 'one per line; leave empty for auto-generated', 't', 2],
+    ['assignmentKeywords', 'Assignment auto-check keywords', 'comma separated, optional', 'i', 2],
+    ['assignmentDueDays', 'Assignment due in days', '', 'i', 2],
+    ['introDetails', 'Intro message: details to ask every applicant for', 'one per line; filled in automatically, edit freely', 't', 2, 6],
+    ['introTemplate', 'Intro message template', '{{firstName}} {{role}} {{company}} {{about}} {{details}} {{nextStep}} {{sender}}', 't', 4, 12],
+  ]],
+];

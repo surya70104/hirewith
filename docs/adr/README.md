@@ -22,5 +22,6 @@ One file per decision: `NNNN-short-title.md`, numbered, never renumbered. Status
 | [0014](0014-jd-autofill-rules-not-ai.md) | Fill the role form from a job description with rules, not AI | Accepted |
 | [0015](0015-office-location-openstreetmap.md) | Office location picker uses OpenStreetMap and stays private | Accepted |
 | [0016](0016-linkedin-official-posting.md) | Publish to LinkedIn through its official API, only on a confirmed click | Proposed |
+| [0017](0017-python-react-neon.md) | Rebuild with a Python backend, a React frontend and Neon | Proposed |
 
 Template: [TEMPLATE.md](TEMPLATE.md)

@@ -1,0 +1,32 @@
+# Hirewith rebuild: Python, React, Neon (ADR-0017)
+
+The current app (`server.js`, `public/`) is still the complete one. This is being built beside it.
+
+## Run (PowerShell)
+    cd backend
+    python -m venv .venv
+    .\.venv\Scripts\python -m pip install -r requirements.txt
+    .\.venv\Scripts\python -m uvicorn app.main:app --port 8000
+
+Build the screens once, and again after changing them: `cd frontend; npm install; npm run build`.
+Open http://localhost:8000. While editing screens, `npm run dev` in `frontend/` serves them on port 5173.
+
+## Database
+Without settings a local SQLite file `backend/dev.db` is used. For Neon, copy `.env.example` to `.env` and set `DATABASE_URL`.
+
+## Bring over existing data
+    .\.venv\Scripts\python import_json.py ..\data\db.json
+
+## Tests
+    .\.venv\Scripts\python -m pytest tests
+
+Set `TEST_DATABASE_URL` to run them against PostgreSQL.
+
+## Ported so far
+- [x] Accounts, sign-in, change password
+- [x] Roles: list, create, edit, close, delete, plan limits
+- [ ] Apply page, candidate page, resumes, scoring
+- [ ] Candidates, pipeline, journey, messages, Q&A
+- [ ] Upload and templates, map, post and share, LinkedIn
+- [ ] Calendar, interviews, email and WhatsApp settings
+- [ ] Admin page, pricing, request access
