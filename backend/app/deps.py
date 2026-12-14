@@ -2,11 +2,13 @@
 import hashlib
 import os
 import re
+import secrets
 
-from fastapi import Depends, Request
+from fastapi import Depends, Request, Response
+from sqlalchemy import func, select
 
-from .core import PLANS, Throttle, now_ms, token_hash
-from .db import ApiKey, Company, LoginSession, Session
+from .core import PLANS, Throttle, now, now_ms, token_hash
+from .db import ApiKey, Candidate, Company, Hire, LoginSession, Role, Session
 
 COOKIE = "wh_sess"
 MAX_AGE = 14 * 86400
@@ -44,8 +46,42 @@ def plan_of(co: Company) -> dict:
     return PLANS.get(co.plan) or PLANS["free"]
 
 
+# behind Render's proxy or Cloudflare the socket address is the proxy's, shared by everyone
+TRUST_PROXY = bool(os.environ.get("RENDER")) or os.environ.get("HIRING_TRUST_PROXY") == "1"
+
+
 def client(request: Request) -> str:
+    if TRUST_PROXY:
+        direct = request.headers.get("cf-connecting-ip", "").strip()
+        if direct:
+            return direct
+        hops = [x.strip() for x in request.headers.get("x-forwarded-for", "").split(",") if x.strip()]
+        if hops:
+            return hops[-1]  # the hop our own proxy added; earlier entries are client-supplied
     return request.client.host if request.client else ""
+
+
+def public_company(co: Company) -> dict:
+    return {"id": co.id, "name": co.name, "email": co.email}
+
+
+def start_session(db, response: Response, co: Company) -> dict:
+    token = secrets.token_hex(24)
+    db.add(LoginSession(token_hash=token_hash(token), company_id=co.id, created_ms=now_ms()))
+    db.commit()
+    response.set_cookie(COOKIE, token, max_age=MAX_AGE, httponly=True, samesite="lax", secure=BASE_URL.startswith("https"))
+    return {"company": public_company(co)}
+
+
+def usage(db, co: Company) -> dict:
+    plan_id = co.plan if co.plan in PLANS else "free"
+    plan = PLANS[plan_id]
+    open_roles = db.scalar(select(func.count()).select_from(Role).where(Role.company_id == co.id, Role.status == "open"))
+    people = db.scalar(select(func.count()).select_from(Candidate).where(Candidate.company_id == co.id))
+    hired = db.scalar(select(func.count()).select_from(Hire).where(Hire.company_id == co.id, Hire.ts.startswith(now()[:7])))
+    return {"plan": plan_id, "planName": plan["name"], "hiresThisMonth": hired, "dueThisMonthInr": plan["price"] + hired * plan["perHire"],
+            "limits": {"roles": plan["roles"], "candidates": plan["candidates"], "copilot": plan["copilot"], "whatsapp": plan["whatsapp"]},
+            "used": {"roles": open_roles, "candidates": people}}
 
 
 def public_name(form: dict, co: Company) -> str:

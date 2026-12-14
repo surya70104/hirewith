@@ -1,0 +1,13 @@
+.git
+data
+outreach
+**/.env
+**/node_modules
+**/dist
+**/.venv
+**/__pycache__
+backend/backups
+backend/*.db
+live-backup
+live-data
+*-credentials.txt

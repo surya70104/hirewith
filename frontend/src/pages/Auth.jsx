@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { api } from '../api.js';
+import { Legal } from './Pricing.jsx';
+import RequestAccess from './RequestAccess.jsx';
 
 function Field({ id, label, type = 'text', value, onChange, ...rest }) {
   return (
@@ -52,6 +54,9 @@ export default function Auth({ onSignedIn }) {
             { id: 'ri', name: 'invite', label: 'Invite code', initial: code },
           ]} />
       </div>
+      <p className="hint">Hirewith is invite-only for now. No invite code? <a href="#request">Request access</a> · <a href="/pricing">See pricing</a></p>
+      <RequestAccess />
+      <Legal />
     </div>
   );
 }

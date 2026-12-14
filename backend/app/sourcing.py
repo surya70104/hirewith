@@ -27,6 +27,7 @@ from .deps import ApiError, COOKIE, database, plan_of, public_name, signed_in
 from .journey import change, first_name, move, record_message
 from .models import Body
 from .scoring import hard_requirements, score_candidate
+from .vault import seal, unseal
 
 router = APIRouter()
 IST = timezone(timedelta(hours=5, minutes=30))
@@ -284,9 +285,15 @@ def portals(role_id: str, co: Company = Depends(signed_in), db=Depends(database)
     return searches(own_role(db, co, role_id))
 
 
+def keys(source: dict, change_key) -> dict:
+    return {**source, **{k: change_key(source[k]) for k in ("token", "bearer") if source.get(k)}}
+
+
 def sourcing_of(db, role_id: str) -> dict:
     row = db.get(RoleSourcing, role_id)
-    return dict(row.data) if row else {"sources": [{"type": "github", "enabled": False, "token": ""}], "agent": dict(AGENT_DEFAULTS)}
+    if not row:
+        return {"sources": [{"type": "github", "enabled": False, "token": ""}], "agent": dict(AGENT_DEFAULTS)}
+    return {**row.data, "sources": [keys(s, unseal) for s in row.data.get("sources", [])]}
 
 
 class Sourcing(Body):
@@ -332,11 +339,12 @@ def set_sourcing(role_id: str, body: Sourcing, co: Company = Depends(signed_in),
             except (ValueError, TypeError):
                 return AGENT_DEFAULTS[key]
         data["agent"] = {"target": within("target", 200), "minScore": within("minScore", 100), "maxRounds": within("maxRounds", 20)}
+    stored = {**data, "sources": [keys(s, seal) for s in data["sources"]]}
     row = db.get(RoleSourcing, role.id)
     if row:
-        row.data = data
+        row.data = stored
     else:
-        db.add(RoleSourcing(role_id=role.id, data=data))
+        db.add(RoleSourcing(role_id=role.id, data=stored))
     db.commit()
     return hidden(data)
 

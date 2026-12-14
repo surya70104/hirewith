@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { api } from './api.js';
 import Shell from './Shell.jsx';
 import Account from './pages/Account.jsx';
+import Admin from './pages/Admin.jsx';
+import Pricing from './pages/Pricing.jsx';
 import Apply from './pages/Apply.jsx';
 import CandidatePage from './pages/CandidatePage.jsx';
 import RolePage from './pages/RolePage.jsx';
@@ -12,11 +14,13 @@ import Interviews from './pages/Interviews.jsx';
 import Settings from './pages/Settings.jsx';
 import Roles from './pages/Roles.jsx';
 
-// Two addresses are for applicants and need no sign-in: /apply/<role> and /c/<their token>.
+// Addresses that need no sign-in: /apply/<role> and /c/<their token> for applicants, /pricing, and /admin (which has its own key).
 export default function App() {
   const [, kind, key] = window.location.pathname.split('/');
   if (kind === 'apply' && key) return <Apply slug={key} />;
   if (kind === 'c' && key) return <CandidatePage token={key} />;
+  if (kind === 'pricing') return <Pricing />;
+  if (kind === 'admin') return <Admin />;
   return <Workspace />;
 }
 
@@ -39,6 +43,9 @@ function Workspace() {
 
   const go = (name, id) => { setView({ name, id }); window.scrollTo(0, 0); };
   const signOut = async () => { await api('POST', '/logout', {}); go('roles'); setMe(null); };
+
+  // after signing up on /signup, the address is the workspace again
+  useEffect(() => { if (me && window.location.pathname === '/signup') { window.history.replaceState(null, '', '/'); document.title = 'Hirewith by Whhoohh'; } }, [me]);
 
   if (me === undefined) return null;
   if (!me) return <main><Auth onSignedIn={refresh} /></main>;

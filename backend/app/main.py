@@ -8,14 +8,22 @@ from fastapi import Depends, FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, select
 
-from . import applicants, candidates, messaging, scheduling, sharing, sourcing
-from .core import (DEFAULT_INTRO, DEFAULT_JOURNEY, FORM_KEYS, PLANS, check_password, hash_password, new_id, now, now_ms,
+from . import admin, applicants, candidates, messaging, scheduling, sharing, sourcing
+from .core import (DEFAULT_INTRO, DEFAULT_JOURNEY, FORM_KEYS, PLANS, check_password, hash_password, new_id, now,
                    slugify, suggest_intro_details, token_hash)
-from .db import BACKEND, Activity, Candidate, Company, Hire, Invite, LoginSession, Question, Role, RoleSourcing, Run
+from .db import BACKEND, Activity, Candidate, Company, Invite, LoginSession, Question, Role, RoleSourcing, Run, engine
 from .models import Body
-from .deps import (ApiError, BASE_URL, COOKIE, LOCAL, MAX_AGE, client, database, plan_of, signed_in, throttle)
+from .deps import (ApiError, BASE_URL, COOKIE, LOCAL, client, database, plan_of, public_company, signed_in, start_session,
+                   throttle, usage)
+
+# a public address must keep its data and its keys safe
+if not LOCAL and engine.dialect.name == "sqlite":
+    raise SystemExit("Set DATABASE_URL: a local file would be lost when the server restarts.")
+if not LOCAL and not os.environ.get("HIRING_SECRET_KEY"):
+    raise SystemExit("Set HIRING_SECRET_KEY (a long random value) so saved keys are encrypted.")
+MAX_BODY = 10_000_000
 
 INVITE = os.environ.get("HIRING_INVITE") or secrets.token_hex(5)
 if not os.environ.get("HIRING_INVITE"):
@@ -33,6 +41,34 @@ def api_error(_: Request, exc: ApiError):
 @app.exception_handler(RequestValidationError)
 def bad_request(_: Request, __: RequestValidationError):
     return JSONResponse({"error": "bad request"}, status_code=400)
+
+
+class LimitBody:
+    """No request may fill the server's memory, with or without a Content-Length."""
+
+    def __init__(self, inner):
+        self.inner = inner
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.inner(scope, receive, send)
+        declared = dict(scope["headers"]).get(b"content-length", b"0")
+        if not declared.isdigit() or int(declared) > MAX_BODY:
+            return await JSONResponse({"error": "too large"}, status_code=413)(scope, receive, send)
+        seen = 0
+
+        async def counted():
+            nonlocal seen
+            message = await receive()
+            seen += len(message.get("body", b""))
+            if seen > MAX_BODY:
+                return {"type": "http.disconnect"}  # stop reading; the request fails
+            return message
+
+        await self.inner(scope, counted, send)
+
+
+app.add_middleware(LimitBody)
 
 
 @app.middleware("http")
@@ -58,18 +94,6 @@ async def security_headers(request: Request, call_next):
     elif response.headers.get("content-type", "").startswith("text/html"):
         response.headers["Cache-Control"] = "no-cache"  # so an update is seen at once
     return response
-
-
-def public_company(co: Company) -> dict:
-    return {"id": co.id, "name": co.name, "email": co.email}
-
-
-def start_session(db, response: Response, co: Company) -> dict:
-    token = secrets.token_hex(24)
-    db.add(LoginSession(token_hash=token_hash(token), company_id=co.id, created_ms=now_ms()))
-    db.commit()
-    response.set_cookie(COOKIE, token, max_age=MAX_AGE, httponly=True, samesite="lax", secure=BASE_URL.startswith("https"))
-    return {"company": public_company(co)}
 
 
 class Register(Body):
@@ -120,7 +144,11 @@ def register(body: Register, request: Request, response: Response, db=Depends(da
             co.plan = invite.plan
     db.add(co)
     db.flush()
-    return start_session(db, response, co)
+    reply = start_session(db, response, co)
+    admin.crm_lead({"name": co.name, "email": co.email, "company_name": co.name, "source": "Hirewith",
+                    "notes": f"Signed up for Hirewith on the {plan_of(co)['name']} plan", "custom_fields": {"product_interest": "hiring"}},
+                   ["src:signup", "plan:" + co.plan, "customer"])
+    return reply
 
 
 @app.post("/api/login", tags=["Accounts"])
@@ -143,15 +171,6 @@ def logout(request: Request, response: Response, db=Depends(database)):
         db.commit()
     response.delete_cookie(COOKIE)
     return {"ok": True}
-
-
-def usage(db, co: Company) -> dict:
-    plan = plan_of(co)
-    open_roles = db.scalar(select(func.count()).select_from(Role).where(Role.company_id == co.id, Role.status == "open"))
-    people = db.scalar(select(func.count()).select_from(Candidate).where(Candidate.company_id == co.id))
-    hired = db.scalar(select(func.count()).select_from(Hire).where(Hire.company_id == co.id, Hire.ts.startswith(now()[:7])))
-    return {"planName": plan["name"], "hiresThisMonth": hired, "limits": {"roles": plan["roles"], "candidates": plan["candidates"]},
-            "used": {"roles": open_roles, "candidates": people}}
 
 
 @app.get("/api/me", tags=["Accounts"])
@@ -299,6 +318,7 @@ app.include_router(sharing.router)
 app.include_router(messaging.router)
 app.include_router(scheduling.router)
 app.include_router(sourcing.router)
+app.include_router(admin.router)
 # Windows may not know these; browsers refuse module scripts served as plain text
 mimetypes.add_type("text/javascript", ".js")
 mimetypes.add_type("text/javascript", ".mjs")

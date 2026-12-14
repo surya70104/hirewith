@@ -1,0 +1,37 @@
+# Render blueprint for the rebuilt app. Not used until it replaces render.yaml (docs/GO-LIVE.md).
+services:
+  - type: web
+    name: whhoohh-hiring
+    runtime: docker
+    dockerfilePath: ./Dockerfile.python
+    plan: free               # sleeps after 15 min idle; data lives in Neon, so nothing is lost
+    healthCheckPath: /
+    domains:
+      - hirewith.whhoohh.com
+    envVars:
+      - key: HIRING_BASE_URL
+        value: https://hirewith.whhoohh.com
+      - key: DATABASE_URL
+        sync: false          # the production Neon connection string
+      - key: HIRING_SECRET_KEY
+        generateValue: true  # encrypts saved keys; if it changes, companies must connect their mail and LinkedIn again
+      - key: HIRING_INVITE
+        generateValue: true
+      - key: HIRING_ADMIN_KEY
+        generateValue: true
+      - key: HIRING_WA_TOKEN
+        sync: false
+      - key: HIRING_WA_PHONE_ID
+        sync: false
+      - key: HIRING_WA_ALERT_TO
+        value: "918178649332"
+      - key: HIRING_WA_ALERT_TEMPLATE
+        sync: false
+      - key: HIRING_LI_CLIENT_ID
+        sync: false
+      - key: HIRING_LI_CLIENT_SECRET
+        sync: false
+      - key: OAK_VEERA_URL
+        sync: false          # CRM leads from sign-ups and access requests; leave empty to keep it off
+      - key: OAK_VEERA_API_KEY
+        sync: false

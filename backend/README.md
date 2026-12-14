@@ -33,11 +33,13 @@ Set `TEST_DATABASE_URL` to run them against PostgreSQL.
 - [x] Upload and templates, office map, post and share, job description check, LinkedIn posting
 - [x] Interviews, calendar and feed; email (Zoho Mail, Resend) and WhatsApp sending; hiring-desk alerts
 - [x] Sourcing (searches, agent, approval queue), import, LinkedIn connection tracker, API key
-- [ ] Admin page, pricing, request access
+- [x] Admin page, pricing, request access, CRM leads, encrypted keys, backup and data move
 
 Different from the current app on purpose: the Google Jobs markup carries no salary (ADR-0008). A feed source for the sourcing agent must be a public https address.
 
 Messages are sent only once a sender is connected under Messaging settings; until then they wait in the outbox.
-Keys saved there are stored unencrypted in the database: protect the database, and encrypt them before going live.
+Keys saved there are encrypted when `HIRING_SECRET_KEY` is set (required on a public address).
+
+Going live: [docs/GO-LIVE.md](../docs/GO-LIVE.md). Staff console: `/admin`, with `HIRING_ADMIN_KEY`.
 
 LinkedIn: set `HIRING_LI_CLIENT_ID` and `HIRING_LI_CLIENT_SECRET` in `.env`, and add `<address>/api/linkedin/auth/callback` to the LinkedIn app.

@@ -1,0 +1,22 @@
+# The rebuilt app (FastAPI + React). The old app still uses ./Dockerfile; see docs/GO-LIVE.md before switching.
+FROM node:22-alpine AS web
+WORKDIR /web
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci
+COPY frontend/index.html frontend/vite.config.js ./
+COPY frontend/public ./public
+COPY frontend/src ./src
+RUN npm run build
+
+FROM python:3.11-slim
+WORKDIR /app/backend
+COPY backend/requirements.txt ./
+RUN pip install --no-cache-dir -r requirements.txt
+COPY backend/app ./app
+COPY backend/import_json.py backend/from_backup.py backend/backup.py ./
+COPY --from=web /web/dist /app/frontend/dist
+RUN useradd --no-create-home hirewith
+USER hirewith
+ENV PORT=8787 PYTHONUNBUFFERED=1
+EXPOSE 8787
+CMD ["sh", "-c", "exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT}"]

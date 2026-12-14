@@ -13,6 +13,7 @@ from sqlalchemy import select
 from .candidates import read_body
 from .core import new_id, now, now_ms
 from .db import Activity, Company, LinkedInAccount, Role
+from .vault import seal, unseal
 from .deps import ApiError, BASE_URL, LOCAL, database, public_name, signed_in
 from .jdreader import file_text, role_from_text
 from .models import Body
@@ -126,7 +127,7 @@ def connect(db, co: Company, code: str) -> None:
     if not info.get("sub"):
         raise ValueError("LinkedIn did not say who signed in")
     account = db.get(LinkedInAccount, co.id) or LinkedInAccount(company_id=co.id)
-    account.token, account.sub, account.name = token, str(info["sub"]), str(info.get("name") or "your profile")[:120]
+    account.token, account.sub, account.name = seal(token), str(info["sub"]), str(info.get("name") or "your profile")[:120]
     account.expires_ms = now_ms() + seconds * 1000
     db.add(account)
     db.commit()
@@ -158,7 +159,7 @@ def disconnect(co: Company = Depends(signed_in), db=Depends(database)):
 
 def publish(db, account: LinkedInAccount, text: str) -> str:
     reply = httpx.post(f"{API}/v2/ugcPosts", timeout=30,
-                       headers={"Authorization": "Bearer " + account.token, "X-Restli-Protocol-Version": "2.0.0"},
+                       headers={"Authorization": "Bearer " + unseal(account.token), "X-Restli-Protocol-Version": "2.0.0"},
                        json={"author": "urn:li:person:" + account.sub, "lifecycleState": "PUBLISHED",
                              "specificContent": {"com.linkedin.ugc.ShareContent": {"shareCommentary": {"text": text}, "shareMediaCategory": "NONE"}},
                              "visibility": {"com.linkedin.ugc.MemberNetworkVisibility": "PUBLIC"}})

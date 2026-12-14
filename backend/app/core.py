@@ -7,10 +7,10 @@ import time
 from datetime import datetime, timezone
 
 PLANS = {
-    "free": {"name": "Free", "price": 0, "perHire": 0, "roles": 1, "candidates": 50, "copilot": False, "whatsapp": False},
-    "perhire": {"name": "Pay per hire", "price": 0, "perHire": 4999, "roles": 10, "candidates": 500, "copilot": True, "whatsapp": True},
-    "growth": {"name": "Growth", "price": 2999, "perHire": 0, "roles": 5, "candidates": 500, "copilot": True, "whatsapp": True},
-    "agency": {"name": "Agency", "price": 9999, "perHire": 0, "roles": 25, "candidates": 5000, "copilot": True, "whatsapp": True},
+    "free": {"name": "Free", "price": 0, "perHire": 0, "roles": 1, "candidates": 50, "copilot": False, "whatsapp": False, "blurb": "1 open role, 50 candidates, apply page listed on Google Jobs, assignments, email messages."},
+    "perhire": {"name": "Pay per hire", "price": 0, "perHire": 4999, "roles": 10, "candidates": 500, "copilot": True, "whatsapp": True, "blurb": "No monthly fee. Rs 4,999 only when a hire joins. Everything in Growth."},
+    "growth": {"name": "Growth", "price": 2999, "perHire": 0, "roles": 5, "candidates": 500, "copilot": True, "whatsapp": True, "blurb": "5 open roles, 500 candidates, sourcing copilot with portal outreach queue, WhatsApp, API."},
+    "agency": {"name": "Agency", "price": 9999, "perHire": 0, "roles": 25, "candidates": 5000, "copilot": True, "whatsapp": True, "blurb": "25 roles, 5,000 candidates, for staffing firms and partners hiring on behalf of many clients."},
 }
 
 FORM_KEYS = [

@@ -8,14 +8,15 @@ import json
 import sys
 from pathlib import Path
 
-from app.core import clean, now
-from app.db import Activity, CompanySettings, RoleSourcing, Task, Candidate, Company, Hire, Invite, Message, Question, Resume, Role, Session
+from app.company import save_settings
+from app.core import clean, new_id, now
+from app.db import AccessRequest, Activity, Alert, InviteInfo, PlanLog, CompanySettings, RoleSourcing, Task, Candidate, Company, Hire, Invite, Message, Question, Resume, Role, Session
 
 
 def main(path: str) -> None:
     with open(path, encoding="utf-8") as handle:
         old = clean(json.load(handle))
-    added = {"companies": 0, "invites": 0, "roles": 0, "candidates": 0, "resumes": 0, "messages": 0, "questions": 0, "hires": 0, "activity": 0, "settings": 0, "tasks": 0, "sourcing": 0}
+    added = {"companies": 0, "invites": 0, "roles": 0, "candidates": 0, "resumes": 0, "messages": 0, "questions": 0, "hires": 0, "activity": 0, "settings": 0, "tasks": 0, "sourcing": 0, "requests": 0, "plan changes": 0, "alerts": 0}
     with Session() as db:
         for c in old.get("companies", []):
             if not db.get(Company, c["id"]):
@@ -64,7 +65,7 @@ def main(path: str) -> None:
                 added["activity"] += 1
         for c in old.get("companies", []):
             if c.get("settings") and db.get(Company, c["id"]) and not db.get(CompanySettings, c["id"]):
-                db.add(CompanySettings(company_id=c["id"], data=c["settings"]))
+                save_settings(db, c["id"], c["settings"])
                 added["settings"] += 1
         for t in old.get("tasks", []):
             if db.get(Company, t.get("companyId")) and not db.get(Task, t["id"]):
@@ -74,6 +75,19 @@ def main(path: str) -> None:
             if (r.get("sources") or r.get("agent")) and db.get(Role, r["id"]) and not db.get(RoleSourcing, r["id"]):
                 db.add(RoleSourcing(role_id=r["id"], data={"sources": r.get("sources") or [], "agent": r.get("agent") or {"target": 20, "minScore": 65, "maxRounds": 5}}))
                 added["sourcing"] += 1
+        for i in old.get("invites", []):
+            if db.get(Invite, i["code"]) and not db.get(InviteInfo, i["code"]):
+                db.add(InviteInfo(code=i["code"], data={"note": i.get("note", ""), "createdAt": i.get("createdAt", "")}))
+        for r in old.get("accessRequests", []):
+            if not db.get(AccessRequest, r["id"]):
+                db.add(AccessRequest(id=r["id"], ts=r.get("ts") or now(), data=r))
+                added["requests"] += 1
+        # these two have no ids in the old file, so they are copied only into an empty table
+        for key, model, label in (("planLog", PlanLog, "plan changes"), ("alerts", Alert, "alerts")):
+            if not db.query(model).first():
+                for x in old.get(key, []):
+                    db.add(model(id=new_id("x_"), ts=x.get("ts") or now(), data=x))
+                    added[label] += 1
         db.commit()
     print("Added:", ", ".join(f"{n} {name}" for name, n in added.items()))
 

@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, Request, Response
 from sqlalchemy import select
 
 from .company import save_settings, settings_of
+from .vault import unseal
 from .core import new_id, now
 from .db import Candidate, Company, CompanySettings, Question, Role, Task
 from .deps import ApiError, BASE_URL, database, public_name, signed_in
@@ -315,7 +316,7 @@ def escape_ics(text) -> str:
 @router.get("/ics/{token}.ics", include_in_schema=False)
 def calendar_file(token: str, db=Depends(database)):
     """Google Calendar, Outlook or Apple Calendar subscribe to this secret address."""
-    owner = next((s.company_id for s in db.scalars(select(CompanySettings)) if s.data.get("icsToken") == token), None) if re.fullmatch(r"[a-f0-9]{40}", token) else None
+    owner = next((s.company_id for s in db.scalars(select(CompanySettings)) if unseal(s.data.get("icsToken", "")) == token), None) if re.fullmatch(r"[a-f0-9]{40}", token) else None
     if not owner:
         raise ApiError(404, "not found")
     co = db.get(Company, owner)

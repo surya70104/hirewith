@@ -22,6 +22,11 @@ export default function Account({ me }) {
           <div><b>{me.company.name}</b><div className="hint">{me.company.email}</div></div>
         </div>
       </div>
+      <div className="card narrow">
+        <h2>Plan: {me.usage.planName}</h2>
+        <p className="hint">{me.usage.used.roles} of {me.usage.limits.roles} open roles, {me.usage.used.candidates} of {me.usage.limits.candidates} candidates.
+          {me.usage.dueThisMonthInr ? ` Due this month: Rs ${me.usage.dueThisMonthInr.toLocaleString('en-IN')}.` : ''} <a href="/pricing">See all plans</a></p>
+      </div>
       <form className="card narrow" onSubmit={save}>
         <h2>Change password</h2>
         <label htmlFor="p0">Current password</label>

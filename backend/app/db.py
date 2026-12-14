@@ -194,4 +194,27 @@ class Alert(Base):
     ts: Mapped[str] = mapped_column(String(30))
     data: Mapped[dict] = mapped_column(JSON)
 
+class AccessRequest(Base):
+    """Someone asking to be invited."""
+
+    __tablename__ = "access_requests"
+    id: Mapped[str] = mapped_column(String(80), primary_key=True)
+    ts: Mapped[str] = mapped_column(String(30))
+    data: Mapped[dict] = mapped_column(JSON)
+
+class PlanLog(Base):
+    """Every plan change, for billing."""
+
+    __tablename__ = "plan_log"
+    id: Mapped[str] = mapped_column(String(80), primary_key=True)
+    ts: Mapped[str] = mapped_column(String(30))
+    data: Mapped[dict] = mapped_column(JSON)
+
+class InviteInfo(Base):
+    """Who an invite is for."""
+
+    __tablename__ = "invite_info"
+    code: Mapped[str] = mapped_column(String(80), primary_key=True)
+    data: Mapped[dict] = mapped_column(JSON)
+
 Base.metadata.create_all(engine)
