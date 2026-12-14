@@ -18,5 +18,6 @@ One file per decision: `NNNN-short-title.md`, numbered, never renumbered. Status
 | [0010](0010-hrms-integration-single-onboarding.md) | Integrate with Whhoohh HRMS: one onboarding and a handover on hire | Proposed |
 | [0011](0011-content-roles-require-published-writing.md) | Content roles need published writing samples, not just domain knowledge | Accepted |
 | [0012](0012-docs-and-agent-config-in-repo.md) | Docs, prompts and agent config live in the repo | Accepted |
+| [0013](0013-ui-design-system.md) | One light design system and a sidebar workspace shell | Accepted |
 
 Template: [TEMPLATE.md](TEMPLATE.md)
