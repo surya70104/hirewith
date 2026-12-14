@@ -7,4 +7,4 @@
 | `browser/` | paste in console | See [browser/README.md](browser/README.md) |
 | `../scripts/seed-*.js` | `node scripts/seed-levrox.js` | Example: create a client's roles in bulk through the API (idempotent) |
 
-- `make-jd-templates.py`: rebuilds the example templates behind the "File format" button (FEAT-027).
+- `make-jd-templates.py`: rebuilds the blank templates behind the "File format" button (FEAT-027).

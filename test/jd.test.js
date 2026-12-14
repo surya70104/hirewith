@@ -111,22 +111,44 @@ test('a covering letter and company headings are not mistaken for the job', asyn
   assert.doesNotMatch(JSON.stringify(formal.form), /Two calls/);
 });
 
-test('the downloadable templates fill the form exactly', async () => {
+// The labels the templates carry, read from the script that builds them.
+const TEMPLATE = [...fs.readFileSync('tools/make-jd-templates.py', 'utf8').matchAll(/^    \("([^"]+)", "(\w+)"\),$/gm)].map((m) => ({ label: m[1], key: m[2] }));
+
+test('the templates ask for every New role field except salary', () => {
+  const page = fs.readFileSync('public/index.html', 'utf8');
+  const line = page.split('\n').find((l) => l.startsWith('const FIELDS='));
+  const keys = [...line.matchAll(/\['(\w+)',/g)].map((m) => m[1]).filter((k) => k !== 'salary');
+  assert.deepEqual(TEMPLATE.map((f) => f.key).sort(), ['title', ...keys].sort());
+});
+
+test('a blank template fills nothing', async () => {
   for (const ext of ['docx', 'xlsx']) {
     const res = await fetch(`${B}/templates/job-description-template.${ext}`);
-    assert.equal(res.status, 200);
     assert.match(res.headers.get('content-type'), /officedocument/);
     const { j } = await upload('t.' + ext, Buffer.from(await res.arrayBuffer()));
-    assert.equal(j.title, 'Accounts Executive');
-    assert.equal(j.form.locations, 'Hyderabad');
-    assert.equal(j.form.mustHave, 'Tally, GST, Advanced Excel');
-    assert.equal(j.form.niceToHave, 'SAP, TDS filing');
-    assert.equal(j.form.hardRequirements, 'B.Com | M.Com');
-    assert.equal(j.form.maxYears, '4');
-    assert.match(j.form.screeningQuestion, /reconciliation/);
-    assert.doesNotMatch(j.form.description, /template/i);
+    assert.deepEqual(j.filled, [], ext);
   }
-  assert.equal((await fetch(B + '/templates/job-description-template.pdf')).headers.get('content-type'), 'application/pdf');
+  assert.deepEqual((await call('/api/roles/from-jd', { text: TEMPLATE.map((f) => f.label + ':-').join('\n') })).j.filled, []);
+});
+
+test('a filled template fills every field, typed beside the label or in the next column', async () => {
+  const value = {
+    title: 'Accounts Executive', description: 'You will keep our books accurate.', mustHave: 'Tally, GST', niceToHave: 'SAP',
+    minYears: '2', maxYears: '4', locations: 'Hyderabad', workMode: 'hybrid', headcount: '3', hiringManager: 'Asha Rao',
+    onBehalfOf: 'Partner Firm', publicName: 'A finance company', preferredCompanies: 'Acme, Globex', excludeTerms: 'freelancer',
+    hardRequirements: 'B.Com | M.Com', knowledgeMin: '60', scoreWeights: 'must 25, knowledge 30', screeningQuestion: 'What is GST?',
+    screeningRubric: 'tax; goods', assignmentQuestions: 'Reconcile the sheet', assignmentKeywords: 'ledger, bank',
+    assignmentDueDays: '3', introDetails: 'Your notice period', introTemplate: 'Hi {{firstName}},',
+  };
+  const typed = (await call('/api/roles/from-jd', { text: TEMPLATE.map((f) => `${f.label}:- ${value[f.key]}`).join('\n') })).j;
+  const csv = TEMPLATE.map((f) => `"${f.label}","${value[f.key]}"`).join('\n');
+  const sheet = (await upload('t.csv', Buffer.from(csv))).j;
+  for (const j of [typed, sheet]) {
+    assert.equal(j.title, value.title);
+    // the description also gets the "What you need" list made from the must-haves
+    assert.equal(j.form.description, value.description + '\n\nWhat you need:\n- ' + value.mustHave);
+    for (const { key } of TEMPLATE.filter((f) => !['title', 'description'].includes(f.key))) assert.equal(j.form[key], value[key], key);
+  }
 });
 
 test('Word, Excel and CSV files are read', async () => {

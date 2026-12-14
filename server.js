@@ -232,7 +232,7 @@ const JD_LABELS = Object.fromEntries(Object.entries({
   description: 'position overview|job purpose|purpose of the role|the role|your role|compensation and benefits|benefits and perks|employee benefits|why join us|job description|description|role description|about the role|about this role|role overview|overview|job summary|summary|responsibilities|key responsibilities|your responsibilities|roles and responsibilities|roles responsibilities|what you will do|what you ll do|duties|who should apply|benefits|perks|what we offer',
   mustHave: 'essential skills|essential requirements|required skills and qualifications|skills and qualifications|skills and experience|qualifications and skills|candidate requirements|skill set|skillset|skills needed|skill required|must have|must haves|must have skills|required skills|skills required|key skills|skills|technical skills|requirements|job requirements|what you need|what you must have|what we are looking for|what we re looking for|qualifications|required qualifications|mandatory skills',
   niceToHave: 'desirable|desirable skills|nice to have|nice to have skills|good to have|good to have skills|preferred skills|preferred qualifications|preferred|bonus|plus points',
-  minYears: 'exp|exp min|min exp|exp required|experience min|exp in years|experience|experience required|required experience|minimum experience|min experience|years of experience|work experience|total experience',
+  minYears: 'minimum years of experience|exp|exp min|min exp|exp required|experience min|exp in years|experience|experience required|required experience|minimum experience|min experience|years of experience|work experience|total experience',
   maxYears: 'exp max|max exp|experience max|maximum experience|max experience|maximum years',
   locations: 'location|locations|job location|work location|city|place of work',
   workMode: 'mode|work mode|mode of work|work type|workplace type|work arrangement',
@@ -241,16 +241,18 @@ const JD_LABELS = Object.fromEntries(Object.entries({
   hiringManager: 'reporting to|hiring manager|reporting manager',
   onBehalfOf: 'partner company|on behalf of|hiring on behalf of',
   publicName: 'public employer name|public company name',
-  preferredCompanies: 'preferred companies|preferred employers|target companies',
+  preferredCompanies: 'preferred current or past employers|preferred companies|preferred employers|target companies',
   excludeTerms: 'deal breakers|dealbreakers|exclude|not suitable|do not apply if',
   hardRequirements: 'hard requirements|mandatory requirements|mandatory|certifications|certification required|certifications required|licences|licenses|licences required',
   knowledgeMin: 'knowledge pass mark|pass mark',
-  screeningQuestion: 'screening questions|screening question|questions|questions for applicants|knowledge questions',
+  screeningQuestion: 'required questions on the apply page|screening questions|screening question|questions|questions for applicants|knowledge questions',
   screeningRubric: 'answer rubric|rubric|expected answers',
   scoreWeights: 'score weights',
   assignmentQuestions: 'assignment|assignment questions|take home task|take home assignment|task',
-  assignmentKeywords: 'assignment keywords',
+  assignmentKeywords: 'assignment auto check keywords|assignment keywords',
   assignmentDueDays: 'assignment due|assignment due days|assignment due in days|due in days',
+  introDetails: 'intro message details',
+  introTemplate: 'intro message template',
   skip: 'position details|interview process|selection process|hiring process|application process|equal opportunity|equal opportunity statement|about us|about the company|about company|company overview|who we are|how to apply|contact|contact us|disclaimer',
 }).flatMap(([field, names]) => names.split('|').map((n) => [n, field])));
 const jdLabel = (s) => {
@@ -261,7 +263,8 @@ const PAY_RX = /\b(salary|ctc|stipend|remuneration|lpa)\b|₹|\binr\b|\b(lakhs?|
 const JD_CITIES = 'Hyderabad|Secunderabad|Bengaluru|Bangalore|Chennai|Mumbai|Navi Mumbai|Pune|Delhi|New Delhi|Gurugram|Gurgaon|Noida|Kolkata|Ahmedabad|Jaipur|Kochi|Coimbatore|Indore|Chandigarh|Lucknow|Nagpur|Vizag|Visakhapatnam|Vijayawada|Bhubaneswar|Trivandrum|Mysuru|Surat|Vadodara'.split('|');
 const YRS = '(?:yea+rs?|yrs?)';
 const JD_LIST = ['mustHave', 'niceToHave', 'locations', 'preferredCompanies', 'excludeTerms', 'assignmentKeywords'];
-const JD_LINES = ['hardRequirements', 'screeningQuestion', 'screeningRubric', 'assignmentQuestions'];
+const JD_LINES = ['hardRequirements', 'screeningQuestion', 'screeningRubric', 'assignmentQuestions', 'introDetails', 'introTemplate'];
+const JD_CARRY_ON = ['description', 'screeningQuestion', 'screeningRubric', 'assignmentQuestions', 'introDetails', 'introTemplate'];
 // Short skill names out of requirement lines; long sentences stay in the description only.
 function jdSkills(lines) {
   const out = [];
@@ -285,7 +288,7 @@ function jdProse(text) {
     if (n) nice.push(n[1] || n[2]); else if (m) must.push(m[1]);
   }
   const said = text.replace(/^subject\s*:.*$/gim, ''), jobAfter = (lead) => said.match(new RegExp(lead + String.raw`\s+(?:an?\s+)?([A-Za-z][A-Za-z/&+ -]{2,60}?)(?=\s+(?:and|to|who|with|for|in|at)\b|[.,!\n(]|$)`));
-  const named = jobAfter(String.raw`\b(?:[Ww]e (?:need|require)|[Ll]ooking for|[Ww]e are hiring)`) || jobAfter(String.raw`\b(?:[Hh]iring|[Oo]pening for)`)
+  const named = jobAfter(String.raw`\b(?:[Ww]e (?:need|require)|[Ll]ooking for|[Ww]e are hiring)`) || jobAfter(String.raw`\b(?:[Hh]iring|[Oo]pening for)(?!\s+[Mm]anager\b)`)
     || said.match(/^\s*(?!(?:we|the|a|an|our|candidates?|you|they|this)\b)([A-Za-z][A-Za-z/&+ -]{2,40}?)\s+(?:and\s+)?(?:needs?|should|must|with|having|who)\b/i);
   const title = named ? named[1].trim().replace(/^./, (c) => c.toUpperCase()) : '';
   return { title, must, nice };
@@ -307,19 +310,19 @@ function roleFromText(text) {
   const single = (f) => !['description', ...JD_LIST, ...JD_LINES, 'skip', 'salary'].includes(f);
   const add = (field, value, heading) => {
     const s = (sec[field] ||= []);
-    if (field === 'description' && heading) s.push('', heading + ':');
+    if (field === 'description' && heading && !/^(job |role )?description$/i.test(heading)) s.push('', heading + ':');
     if (value) s.push(value);
   };
   for (const raw of text.split('\n')) {
     const bullet = /^\s*(?:[•●▪◦‣*·-]|\d{1,2}[.)])\s+/;
     const line = raw.replace(bullet, '').trim();
-    if (!line) { if (open === 'description') sec.description.push(''); continue; }
+    if (!line) { if (open === 'description' || open === 'introTemplate') sec[open].push(''); continue; }
     const pair = line.match(/^([^:\t|]{2,45}?)\s*(?::\s*[-–=>]*|\t|\||\s[-–—=]\s)\s*(.*)$/);
     const field = pair ? jdLabel(pair[1]) : jdLabel(line.replace(/[:\-–—\s]+$/, ''));
     if (field) {
       const value = pair ? pair[2].trim() : '';
       add(field, value, pair ? pair[1].trim() : line.replace(/[:\-–—\s]+$/, ''));
-      open = value && field !== 'description' ? '' : field;
+      open = value && !JD_CARRY_ON.includes(field) ? '' : field;
       continue;
     }
     if (open) { add(open, open === 'description' && bullet.test(raw) ? '- ' + line : line); if (single(open)) open = ''; }
@@ -329,7 +332,7 @@ function roleFromText(text) {
   const form = {};
   const first = (f) => (sec[f] || []).find(Boolean) || '';
   const prose = jdProse(text);
-  const title = first('title') || lead.slice(0, 4).find((l) => l.length <= 80 && l.split(/\s+/).length <= 9 && !/:|[.?!,]$/.test(l) && !COMPANY_RX.test(l) && !/^(job description|jd|hiring|we are hiring|hi|hello|hey|dear|thanks|thank you|regards|best regards)\b/i.test(l) && !PAY_RX.test(l)) || prose.title;
+  const title = sec.title ? first('title') : lead.slice(0, 4).find((l) => l.length <= 80 && l.split(/\s+/).length <= 9 && !/:|[.?!,]$/.test(l) && !COMPANY_RX.test(l) && !/^(job description|jd|hiring|we are hiring|hi|hello|hey|dear|thanks|thank you|regards|best regards)\b/i.test(l) && !PAY_RX.test(l)) || prose.title;
 
   // Pay never reaches a public field (ADR-0008).
   let payFound = !!sec.salary;
@@ -342,7 +345,8 @@ function roleFromText(text) {
 
   for (const [f, said] of [['mustHave', prose.must], ['niceToHave', prose.nice]]) form[f] = jdSkills(noPay(sec[f] || said)).join(', ');
   for (const f of ['preferredCompanies', 'excludeTerms', 'assignmentKeywords']) form[f] = splitList((sec[f] || []).join('\n')).join(', ');
-  for (const f of ['screeningRubric', 'assignmentQuestions']) form[f] = (sec[f] || []).filter(Boolean).join('\n');
+  for (const f of ['screeningRubric', 'assignmentQuestions', 'introDetails']) form[f] = (sec[f] || []).filter(Boolean).join('\n');
+  form.introTemplate = (sec.introTemplate || []).join('\n').trim();
   form.screeningQuestion = (sec.screeningQuestion || []).filter(Boolean).slice(0, 10).join('\n');
   for (const f of ['hiringManager', 'onBehalfOf', 'publicName', 'scoreWeights']) form[f] = first(f);
   for (const f of ['headcount', 'assignmentDueDays', 'knowledgeMin', 'maxYears']) form[f] = (first(f).match(/\d+/) || [''])[0];
@@ -361,7 +365,7 @@ function roleFromText(text) {
   const where = noPay(sec.locations || []).join(', ');
   form.locations = where ? splitList(where.replace(/\s*[\/(|].*?(\)|$)/g, '').replace(/\b(on-?site|hybrid|remote)\b/gi, '')).filter((c) => !/^(india|telangana|karnataka|tamil nadu|maharashtra|andhra pradesh|kerala|gujarat|uttar pradesh|haryana|west bengal|rajasthan)$/i.test(c)).join(', ')
     : JD_CITIES.filter((c) => new RegExp(`\\b${c}\\b`, 'i').test(text)).slice(0, 3).join(', ');
-  const modeIn = first('workMode') || where || String(text);
+  const modeIn = first('workMode') || where || (sec.workMode ? '' : text);
   form.workMode = /\bhybrid\b/i.test(modeIn) ? 'hybrid' : /\bremote\b|work from home/i.test(modeIn) ? 'remote' : /\bon-?site\b|work from office|in[- ]office|^office$/i.test(modeIn) ? 'onsite' : first('workMode');
 
   let hard = (sec.hardRequirements || []).filter(Boolean);
