@@ -1,0 +1,113 @@
+// FEAT-027: fill a new role from a job description file or pasted text.
+const { test, before, after } = require('node:test');
+const assert = require('node:assert');
+const { spawn } = require('node:child_process');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+
+const PORT = 9400 + Math.floor(Math.random() * 50);
+const B = `http://127.0.0.1:${PORT}`;
+let proc, dir, ck;
+async function call(u, b, cookie = ck) {
+  const r = await fetch(B + u, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(cookie ? { cookie } : {}) }, body: JSON.stringify(b) });
+  const sc = r.headers.get('set-cookie');
+  return { s: r.status, j: await r.json().catch(() => ({})), ck: sc && sc.split(';')[0] };
+}
+// A zip with stored (uncompressed) entries, enough to stand in for .docx and .xlsx files.
+function zip(files) {
+  const locals = [], central = []; let off = 0;
+  for (const [name, text] of Object.entries(files)) {
+    const n = Buffer.from(name), d = Buffer.from(text), l = Buffer.alloc(30), c = Buffer.alloc(46);
+    l.writeUInt32LE(0x04034b50, 0); l.writeUInt32LE(d.length, 18); l.writeUInt32LE(d.length, 22); l.writeUInt16LE(n.length, 26);
+    c.writeUInt32LE(0x02014b50, 0); c.writeUInt32LE(d.length, 20); c.writeUInt32LE(d.length, 24); c.writeUInt16LE(n.length, 28); c.writeUInt32LE(off, 42);
+    locals.push(l, n, d); central.push(c, n); off += 30 + n.length + d.length;
+  }
+  const cd = Buffer.concat(central), end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(Object.keys(files).length, 10); end.writeUInt32LE(cd.length, 12); end.writeUInt32LE(off, 16);
+  return Buffer.concat([...locals, cd, end]);
+}
+const upload = (name, buf) => call('/api/roles/from-jd', { name, data: buf.toString('base64') });
+
+before(async () => {
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'whjd-'));
+  proc = spawn('node', ['server.js'], { env: { ...process.env, PORT, HIRING_INVITE: 'inv', HIRING_DATA: dir }, stdio: 'ignore' });
+  for (let i = 0; i < 50; i++) { try { await fetch(B + '/'); break; } catch { await new Promise((r) => setTimeout(r, 100)); } }
+  ck = (await call('/api/register', { name: 'Co', email: 'a@co.test', password: 'password1', invite: 'inv' }, null)).ck;
+});
+after(() => { proc.kill(); fs.rmSync(dir, { recursive: true, force: true }); });
+
+const JD = `Junior Python Developer
+Location: Hyderabad (Hybrid)
+Experience: 1-3 years
+Salary: 6 LPA
+Openings: 2
+
+Responsibilities:
+• Build APIs
+• Write tests. CTC up to 8 LPA for the right person
+
+Must-have skills:
+• Strong knowledge of Python
+• REST APIs, SQL
+• You enjoy explaining your work clearly to other people
+
+Nice to have: Docker, AWS
+
+Screening questions:
+1. What is a list comprehension?
+2. What is your current and expected CTC?`;
+
+test('pasted text fills the form and leaves pay out', async () => {
+  const { s, j } = await call('/api/roles/from-jd', { text: JD });
+  assert.equal(s, 200);
+  assert.equal(j.title, 'Junior Python Developer');
+  assert.equal(j.form.locations, 'Hyderabad');
+  assert.equal(j.form.workMode, 'hybrid');
+  assert.equal(j.form.minYears, '1');
+  assert.equal(j.form.maxYears, '3');
+  assert.equal(j.form.headcount, '2');
+  assert.equal(j.form.mustHave, 'Python, REST APIs, SQL');
+  assert.equal(j.form.niceToHave, 'Docker, AWS');
+  assert.match(j.form.description, /Build APIs[\s\S]*What you need:/);
+  assert.doesNotMatch(j.form.description, /LPA|salary|CTC/i);
+  assert.equal(j.form.salary, undefined);
+  assert.match(j.form.screeningQuestion, /expected CTC/); // asking the applicant is allowed
+  assert.ok(j.notes.some((n) => /Salary or budget/.test(n)));
+});
+
+test('certificates marked mandatory become hard requirements', async () => {
+  const { j } = await call('/api/roles/from-jd', { text: 'Equity Dealer\nNISM Series VIII or NISM Series I is mandatory for this job.' });
+  assert.equal(j.form.hardRequirements, 'NISM Series VIII | NISM Series I');
+});
+
+test('Word, Excel and CSV files are read', async () => {
+  const para = (t) => `<w:p><w:r><w:t>${t}</w:t></w:r></w:p>`;
+  const docx = zip({ 'word/document.xml': `<w:document>${['Job Title: Data Analyst', 'Location', 'Pune', 'Requirements', 'SQL', 'Excel'].map(para).join('')}</w:document>` });
+  const d = (await upload('jd.docx', docx)).j;
+  assert.equal(d.title, 'Data Analyst');
+  assert.equal(d.form.locations, 'Pune');
+  assert.equal(d.form.mustHave, 'SQL, Excel');
+
+  const cell = (ref, t) => `<c r="${ref}" t="inlineStr"><is><t>${t}</t></is></c>`;
+  const sheet = [['Job Title', 'QA Engineer'], ['Location', 'Chennai'], ['Must-have skills', 'Selenium, Java'], ['', 'API testing'], ['Budget', '900000']]
+    .map(([a, b], i) => `<row>${a ? cell('A' + (i + 1), a) : ''}${cell('B' + (i + 1), b)}</row>`).join('');
+  const x = (await upload('jd.xlsx', zip({ 'xl/worksheets/sheet1.xml': `<worksheet><sheetData>${sheet}</sheetData></worksheet>` }))).j;
+  assert.equal(x.title, 'QA Engineer');
+  assert.equal(x.form.mustHave, 'Selenium, Java, API testing');
+  assert.doesNotMatch(JSON.stringify(x.form), /900000/);
+
+  const c = (await upload('jd.csv', Buffer.from('Job Title,Location,Skills,Openings\r\nAccountant,Mumbai,"Tally, GST",3\r\n'))).j;
+  assert.equal(c.title, 'Accountant');
+  assert.equal(c.form.mustHave, 'Tally, GST');
+  assert.equal(c.form.headcount, '3');
+});
+
+test('unreadable input gets a clear message, and sign-in is required', async () => {
+  const old = await upload('jd.doc', Buffer.from('d0cf11e0a1b11ae1', 'hex'));
+  assert.equal(old.s, 400);
+  assert.match(old.j.error, /PDF, DOCX, XLSX/);
+  assert.match((await upload('jd.xlsx', Buffer.from('PK not really a zip file'))).j.error, /Could not read/);
+  assert.equal((await call('/api/roles/from-jd', { text: '' })).s, 400);
+  assert.equal((await call('/api/roles/from-jd', { text: JD }, null)).s, 401);
+});

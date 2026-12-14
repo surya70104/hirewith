@@ -1,12 +1,28 @@
-# FEAT-027: Paste a JD to create a role
+# FEAT-027: Fill a new role from a job description
 
-- Status: Proposed
+- Status: In progress (branch `jd-autofill`)
 - Journey: 02, 01
+- ADRs: 0001, 0008, 0014
+
+## Problem
+A hiring manager already has the job description as a document or sheet, and retypes it field by field into the New role form.
 
 ## Outcome
-Paste a JD (or upload PDF/DOCX) and get a role draft with title, description, must-haves, nice-to-haves, hard requirements (certificates and licences detected, e.g. NISM/CFA), experience band, location, work mode, and a draft screening question, in under a minute; the hiring manager edits and publishes.
+Upload a PDF, DOCX, XLSX, CSV or TXT file (or paste the text) and the New role form is filled. The manager checks it and creates the role.
+
+## Scope
+- In: New role form; title, description, skills, experience, location, work mode, openings, hard requirements, screening questions and other fields the document labels.
+- Out: salary and budget (ADR-0008), old `.doc` / `.xls` files, scanned PDFs with no text, AI extraction, creating the role without review.
 
 ## Design
-- Rules first (sections, bullet lists, `CERT_RX`, years pattern, city list), optional LLM pass behind a company setting.
-- `POST /api/roles/from-jd {text}` → draft role (status draft).
-- Runs the existing JD check (no salary in public text, anonymity) before publish.
+- `POST /api/roles/from-jd` with `{text}` or `{name, data}` (base64, 5 MB at most) returns `{title, form, filled, notes}`. It saves nothing.
+- PDF text is read in the browser with pdf.js, as for resumes. DOCX, XLSX, CSV and TXT are read on the server.
+- Rules only: known labels and headings, then patterns for years, city, work mode, openings and certificates.
+
+## Acceptance criteria
+- [x] Given a labelled document, when it is uploaded, then the matching fields are filled.
+- [x] Given a salary or budget line, then no filled field contains it and the manager is told.
+- [x] Given an unreadable file, then a clear message says what to upload instead.
+
+## Tests
+`test/jd.test.js`.

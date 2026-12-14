@@ -19,5 +19,6 @@ One file per decision: `NNNN-short-title.md`, numbered, never renumbered. Status
 | [0011](0011-content-roles-require-published-writing.md) | Content roles need published writing samples, not just domain knowledge | Accepted |
 | [0012](0012-docs-and-agent-config-in-repo.md) | Docs, prompts and agent config live in the repo | Accepted |
 | [0013](0013-ui-design-system.md) | One light design system and a sidebar workspace shell | Accepted |
+| [0014](0014-jd-autofill-rules-not-ai.md) | Fill the role form from a job description with rules, not AI | Accepted |
 
 Template: [TEMPLATE.md](TEMPLATE.md)

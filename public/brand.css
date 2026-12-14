@@ -376,3 +376,4 @@ body.ws-on{overflow:hidden}
 
 /* phones: let button rows wrap instead of pushing the page sideways */
 @media(max-width:600px){.row{flex-wrap:wrap}.row>button{white-space:normal}}
+.was-filled{border-color:var(--blue)!important;box-shadow:0 0 0 2px rgba(37,99,235,.15)}

@@ -80,10 +80,24 @@ function formSections(values,title){
   return FORM_SECTIONS.map(([h,hint,fs])=>`<section class="card sect"><h2>${h}</h2><p class="hint">${hint}</p><div class="fields">${fs.map(field).join('')}</div></section>`).join('');
 }
 
+// What to send for a chosen file: PDF text is read here with pdf.js (keeping line breaks); other files are read on the server.
+async function jdPayload(f){
+  if(f.size>5*1024*1024)throw new Error('The file must be smaller than 5 MB');
+  if(/\.pdf$/i.test(f.name)){let text='';try{const pdfjs=await import('/vendor/pdfjs/pdf.min.mjs');pdfjs.GlobalWorkerOptions.workerSrc='/vendor/pdfjs/pdf.worker.min.mjs';const doc=await pdfjs.getDocument({data:await f.arrayBuffer()}).promise;
+    for(let i=1;i<=Math.min(doc.numPages,10);i++){let y=null;for(const x of (await (await doc.getPage(i)).getTextContent()).items){if(y!==null&&Math.abs(x.transform[5]-y)>2)text+='\n';text+=x.str;y=x.transform[5]}text+='\n'}}catch{throw new Error('Could not read this PDF')}
+    return {text}}
+  const data=await new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=()=>no(new Error('Could not read the file'));r.readAsDataURL(f)});
+  return {name:f.name,data};
+}
+
 async function newRole(){
   let TPLS=[];try{TPLS=await api('GET','/role-templates')}catch{}
   $('#app').innerHTML=ph('<span>Roles</span><span>/</span><b>New role</b>','New role: hiring manager form')+
   (TPLS.length?`<div class="card"><label for="tpl" style="margin-top:0">Start from a template</label><select id="tpl"><option value="">Blank form</option>${TPLS.map(t=>`<option value="${t.id}">${esc(t.name)}</option>`).join('')}</select><p class="hint">Fills the job description, must-haves, knowledge questions and answer rubric. Edit anything before creating the role.</p></div>`:'')+
+  `<div class="card"><h2 style="margin-top:0">Fill from a document</h2><p class="hint">Upload the job description (PDF, Word .docx, Excel .xlsx, CSV or text, up to 5 MB). The form below fills itself; check it before you create the role.</p>
+  <label for="jdf">Job description file</label><input type="file" id="jdf" accept=".pdf,.docx,.xlsx,.csv,.txt">
+  <details style="margin-top:10px"><summary>Or paste the text</summary><textarea id="jdt" rows="8" aria-label="Job description text"></textarea><button type="button" id="jdb">Fill the form</button></details>
+  <p class="hint" id="jdm" role="status"></p></div>`+
   formSections({},'')+`<div class="sticky-bar"><p class="err" id="ferr"></p><button id="cx">Cancel</button><button class="p" id="sv">Create role</button></div>`;
   Shell.active('roles');scrollTo(0,0);
   $('#cx').onclick=roles;
@@ -91,6 +105,12 @@ async function newRole(){
   let touched=false;const det=$('#f_introDetails');det.oninput=()=>touched=true;
   const suggest=async()=>{if(touched)return;const form={};FIELDS.forEach(([k])=>form[k]=$('#f_'+k).value);try{const r=await api('POST','/intro/suggest',{title:$('#f_title').value,form});if(!touched)det.value=r.introDetails;if(!$('#f_introTemplate').value)$('#f_introTemplate').value=r.introTemplate}catch{}};
   ['title','mustHave','niceToHave','locations','workMode','excludeTerms'].forEach(k=>$('#f_'+k).addEventListener('change',suggest));suggest();
+  const fill=async payload=>{const msg=$('#jdm');msg.textContent='Reading…';try{const r=await api('POST','/roles/from-jd',await payload());
+    if(r.title)$('#f_title').value=r.title;Object.entries(r.form).forEach(([k,v])=>{const el=$('#f_'+k);if(el){el.value=v;if(k==='introDetails')touched=true}});
+    document.querySelectorAll('.was-filled').forEach(e=>e.classList.remove('was-filled'));r.filled.forEach(k=>$('#f_'+k)?.classList.add('was-filled'));
+    msg.textContent=[r.filled.length?`Filled ${r.filled.length} field${r.filled.length>1?'s':''} (outlined in blue). Check them before creating the role.`:'Nothing could be filled.',...r.notes].join(' ');suggest()}catch(e){msg.textContent=e.message}};
+  $('#jdf').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)fill(()=>jdPayload(f))};
+  $('#jdb').onclick=()=>fill(async()=>({text:$('#jdt').value}));
   $('#sv').onclick=async()=>{try{const form={};FIELDS.forEach(([k])=>form[k]=$('#f_'+k).value);const r=await api('POST','/roles',{title:$('#f_title').value,form});openRole(r.id)}catch(e){$('#ferr').textContent=e.message}};
 }
 

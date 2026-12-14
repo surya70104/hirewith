@@ -35,4 +35,4 @@ Every capability has a FEAT id. Shipped features are listed in the catalog below
 | [024](FEAT-024-channel-post-kit.md) | Channel post kit and posted-where log | 03 | Proposed |
 | [025](FEAT-025-whatsapp-conversation-capture.md) | WhatsApp conversation capture into candidate fields | 05 | Proposed |
 | [026](FEAT-026-offer-and-acceptance.md) | Offer letter and acceptance tracking | 09 | Proposed |
-| [027](FEAT-027-paste-jd-to-role.md) | Paste a JD to create a role | 02 | Proposed |
+| [027](FEAT-027-paste-jd-to-role.md) | Fill a new role from a job description | 02 | In progress |

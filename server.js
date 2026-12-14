@@ -139,24 +139,217 @@ function parseResume(r) {
   if (!kind) throw new Error('Resume must be a PDF, DOC or DOCX file');
   return { buf, kind, name: String(r.name || 'resume.' + kind) };
 }
-// Plain text of a .docx (a zip holding word/document.xml), for viewing and search. No dependencies.
-function docxText(buf) {
+// One file out of a zip (.docx and .xlsx are zips). No dependencies.
+function zipEntry(buf, wanted) {
   let e = buf.length - 22; while (e >= 0 && buf.readUInt32LE(e) !== 0x06054b50) e--;
   if (e < 0) throw new Error('not a zip');
   let p = buf.readUInt32LE(e + 16); const n = buf.readUInt16LE(e + 10);
   for (let i = 0; i < n; i++) {
     const method = buf.readUInt16LE(p + 10), size = buf.readUInt32LE(p + 20), nl = buf.readUInt16LE(p + 28), xl = buf.readUInt16LE(p + 30), cl = buf.readUInt16LE(p + 32), off = buf.readUInt32LE(p + 42);
-    const name = buf.toString('utf8', p + 46, p + 46 + nl);
-    if (name === 'word/document.xml') {
+    if (buf.toString('utf8', p + 46, p + 46 + nl) === wanted) {
       const start = off + 30 + buf.readUInt16LE(off + 26) + buf.readUInt16LE(off + 28), raw = buf.subarray(start, start + size);
-      const xml = (method === 8 ? zlib.inflateRawSync(raw) : raw).toString('utf8');
-      return xml.replace(/<w:tab\/>/g, '\t').replace(/<w:br[^>]*\/>|<\/w:p>/g, '\n').replace(/<[^>]+>/g, '')
-        .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&')
-        .replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim().slice(0, 60000);
+      return (method === 8 ? zlib.inflateRawSync(raw, { maxOutputLength: 20e6 }) : raw).toString('utf8');
     }
     p += 46 + nl + xl + cl;
   }
-  throw new Error('no word/document.xml');
+  return null;
+}
+// Plain text of a .docx (a zip holding word/document.xml), for viewing and search.
+function docxText(buf) {
+  const xml = zipEntry(buf, 'word/document.xml');
+  if (xml === null) throw new Error('no word/document.xml');
+  return xml.replace(/<w:tab\/>/g, '\t').replace(/<w:br[^>]*\/>|<\/w:p>/g, '\n').replace(/<[^>]+>/g, '')
+    .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&')
+    .replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim().slice(0, 60000);
+}
+// --- Fill the New role form from a job description (FEAT-027, ADR-0014). Rules only, no dependencies. ---
+const xmlText = (s) => s.replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'")
+  .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(+n)).replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16))).replace(/&amp;/g, '&');
+// Rows of cells (from a sheet or CSV) as "label: value" lines.
+function rowsToText(rows) {
+  rows = rows.map((r) => Array.from(r, (v) => String(v ?? '').trim())).filter((r) => r.some(Boolean));
+  const out = [], put = (label, value) => value.includes('\n') ? out.push(label + ':', value) : out.push(label + ': ' + value);
+  // one header row of field names, then one row per role: take the first role
+  if (rows.length > 1 && rows[0].filter((v) => jdLabel(v)).length >= 3) {
+    rows[0].forEach((h, i) => { if (h && rows[1][i]) put(h, rows[1][i]); });
+    return out.join('\n');
+  }
+  for (let i = 0; i < rows.length; i++) {
+    const [a, ...rest] = rows[i], value = rest.filter(Boolean);
+    if (a && jdLabel(a)) {
+      while (rows[i + 1] && !rows[i + 1][0]) value.push(...rows[++i].filter(Boolean)); // rows under a label belong to it
+      if (value.length) put(a, value.join('\n')); else out.push(a);
+    } else out.push(rows[i].filter(Boolean).join(' '));
+  }
+  return out.join('\n');
+}
+function xlsxText(buf) {
+  const strings = [...String(zipEntry(buf, 'xl/sharedStrings.xml') || '').matchAll(/<si>([\s\S]*?)<\/si>/g)].map((m) => xmlText(m[1].replace(/<rPh[\s\S]*?<\/rPh>/g, '')));
+  const rows = [];
+  for (let n = 1; n <= 10; n++) {
+    const sheet = zipEntry(buf, `xl/worksheets/sheet${n}.xml`);
+    if (!sheet) break;
+    for (const row of String(sheet).matchAll(/<row[^>]*>([\s\S]*?)<\/row>/g)) {
+      const cells = [];
+      for (const [, attrs, inner = ''] of row[1].matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
+        const ref = /\br="([A-Z]+)/.exec(attrs), col = ref ? [...ref[1]].reduce((t, ch) => t * 26 + ch.charCodeAt(0) - 64, 0) - 1 : cells.length;
+        const v = (/<v>([\s\S]*?)<\/v>/.exec(inner) || [])[1];
+        if (col < 50) cells[col] = /t="s"/.test(attrs) ? strings[+v] || '' : /t="inlineStr"/.test(attrs) ? xmlText(inner) : xmlText(v || '');
+      }
+      rows.push(cells);
+      if (rows.length >= 2000) break;
+    }
+  }
+  return rowsToText(rows);
+}
+function csvRows(text) {
+  const rows = [[]]; let cell = '', quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (quoted) { if (ch !== '"') cell += ch; else if (text[i + 1] === '"') { cell += '"'; i++; } else quoted = false; }
+    else if (ch === '"' && !cell) quoted = true;
+    else if (ch === ',') { rows.at(-1).push(cell); cell = ''; }
+    else if (ch === '\n') { rows.at(-1).push(cell.replace(/\r$/, '')); cell = ''; rows.push([]); }
+    else cell += ch;
+  }
+  rows.at(-1).push(cell);
+  return rows;
+}
+function jdFileText(file) {
+  const name = String(file.name || '').toLowerCase(), buf = Buffer.from(String(file.data || '').replace(/^data:[^,]*,/, ''), 'base64');
+  if (!buf.length) throw new Error('The file is empty');
+  if (buf.length > 5 * 1024 * 1024) throw new Error('The file must be smaller than 5 MB');
+  const zipped = buf[0] === 0x50 && buf[1] === 0x4b;
+  if (/\.docx$/.test(name) && zipped) return docxText(buf);
+  if (/\.xlsx$/.test(name) && zipped) return xlsxText(buf);
+  if (/\.csv$/.test(name)) return rowsToText(csvRows(buf.toString('utf8').replace(/^﻿/, '')));
+  if (/\.(txt|md)$/.test(name)) return buf.toString('utf8').replace(/^﻿/, '');
+  throw new Error('Upload a PDF, DOCX, XLSX, CSV or TXT file. Save old .doc or .xls files in the newer format first');
+}
+// Headings and labels people use, mapped to form fields. "skip" sections are not copied anywhere.
+const JD_LABELS = Object.fromEntries(Object.entries({
+  title: 'job title|title|position|position title|role|role title|designation|job role|job position',
+  description: 'job description|description|role description|about the role|about this role|role overview|overview|job summary|summary|responsibilities|key responsibilities|your responsibilities|roles and responsibilities|roles responsibilities|what you will do|what you ll do|duties|who should apply|benefits|perks|what we offer',
+  mustHave: 'must have|must haves|must have skills|required skills|skills required|key skills|skills|technical skills|requirements|job requirements|what you need|what you must have|what we are looking for|what we re looking for|qualifications|required qualifications|mandatory skills',
+  niceToHave: 'nice to have|nice to have skills|good to have|good to have skills|preferred skills|preferred qualifications|preferred|bonus|plus points',
+  minYears: 'experience|experience required|required experience|minimum experience|min experience|years of experience|work experience|total experience',
+  maxYears: 'maximum experience|max experience|maximum years',
+  locations: 'location|locations|job location|work location|city|place of work',
+  workMode: 'work mode|mode of work|work type|workplace type|work arrangement',
+  salary: 'salary|salary range|ctc|budget|compensation|package|pay|stipend|remuneration|ctc range',
+  headcount: 'openings|number of openings|no of openings|vacancies|number of vacancies|no of vacancies|headcount|positions|no of positions|number of positions',
+  hiringManager: 'hiring manager|reporting manager',
+  onBehalfOf: 'partner company|on behalf of|hiring on behalf of',
+  publicName: 'public employer name|public company name',
+  preferredCompanies: 'preferred companies|preferred employers|target companies',
+  excludeTerms: 'deal breakers|dealbreakers|exclude|not suitable|do not apply if',
+  hardRequirements: 'hard requirements|mandatory requirements|mandatory|certifications|certification required|certifications required|licences|licenses|licences required',
+  knowledgeMin: 'knowledge pass mark|pass mark',
+  screeningQuestion: 'screening questions|screening question|questions|questions for applicants|knowledge questions',
+  screeningRubric: 'answer rubric|rubric|expected answers',
+  scoreWeights: 'score weights',
+  assignmentQuestions: 'assignment|assignment questions|take home task|take home assignment|task',
+  assignmentKeywords: 'assignment keywords',
+  assignmentDueDays: 'assignment due|assignment due days|assignment due in days|due in days',
+  skip: 'about us|about the company|about company|company overview|who we are|how to apply|contact|contact us|disclaimer',
+}).flatMap(([field, names]) => names.split('|').map((n) => [n, field])));
+const jdLabel = (s) => {
+  const k = String(s || '').toLowerCase().replace(/\([^)]*\)/g, ' ').replace(/^\s*\d+[.)]\s*/, '').replace(/[^a-z]+/g, ' ').trim();
+  return k.length < 45 && Object.hasOwn(JD_LABELS, k) ? JD_LABELS[k] : '';
+};
+const PAY_RX = /\b(salary|ctc|stipend|remuneration|lpa)\b|₹|\binr\b|\b(lakhs?|lacs?)\b|per annum|\b(budget|compensation|package|pay)\b\s*(:|-|–|range\b)|\bbudget\b.*\d/i;
+const JD_CITIES = 'Hyderabad|Secunderabad|Bengaluru|Bangalore|Chennai|Mumbai|Navi Mumbai|Pune|Delhi|New Delhi|Gurugram|Gurgaon|Noida|Kolkata|Ahmedabad|Jaipur|Kochi|Coimbatore|Indore|Chandigarh|Lucknow|Nagpur|Vizag|Visakhapatnam|Vijayawada|Bhubaneswar|Trivandrum|Mysuru|Surat|Vadodara'.split('|');
+const JD_LIST = ['mustHave', 'niceToHave', 'locations', 'preferredCompanies', 'excludeTerms', 'assignmentKeywords'];
+const JD_LINES = ['hardRequirements', 'screeningQuestion', 'screeningRubric', 'assignmentQuestions'];
+// Short skill names out of requirement lines; long sentences stay in the description only.
+function jdSkills(lines) {
+  const out = [];
+  for (const line of lines) {
+    for (let s of line.split(/[,;•]|\band\b/i)) {
+      s = s.replace(/^\s*(?:(?:very |a )?(?:strong|good|solid|excellent|sound|basic|deep|proven|hands[- ]on)\s+)?(?:(?:knowledge|understanding|experience|command|grasp)\s+(?:of|in|with)\s+|(?:proficiency|proficient|expertise|skilled|familiarity|familiar)\s+(?:in|with|of)\s+)?/i, '')
+        .replace(/\s+(skills?|knowledge)\.?$/i, '').replace(/[.:]+$/, '').trim();
+      if (s && s.length <= 40 && s.split(/\s+/).length <= 4 && !/\b(years?|yrs)\b/i.test(s) && !out.some((x) => x.toLowerCase() === s.toLowerCase())) out.push(s);
+    }
+  }
+  return out.slice(0, 20);
+}
+function roleFromText(text) {
+  const sec = {}, lead = [], notes = [];
+  let open = '';
+  const single = (f) => !['description', ...JD_LIST, ...JD_LINES, 'skip', 'salary'].includes(f);
+  const add = (field, value, heading) => {
+    const s = (sec[field] ||= []);
+    if (field === 'description' && heading) s.push('', heading + ':');
+    if (value) s.push(value);
+  };
+  for (const raw of String(text || '').slice(0, 60000).split(/\r?\n/)) {
+    const bullet = /^\s*(?:[•●▪◦‣*·-]|\d{1,2}[.)])\s+/;
+    const line = raw.replace(bullet, '').trim();
+    if (!line) { if (open === 'description') sec.description.push(''); continue; }
+    const pair = line.match(/^([^:\t|]{2,45}?)\s*(?::|\t|\||\s[-–—]\s)\s*(.*)$/);
+    const field = pair ? jdLabel(pair[1]) : jdLabel(line.replace(/[:\-–—\s]+$/, ''));
+    if (field) {
+      const value = pair ? pair[2].trim() : '';
+      add(field, value, pair ? pair[1].trim() : line.replace(/[:\-–—\s]+$/, ''));
+      open = value && field !== 'description' ? '' : field;
+      continue;
+    }
+    if (open) { add(open, open === 'description' && bullet.test(raw) ? '- ' + line : line); if (single(open)) open = ''; }
+    else lead.push(line);
+  }
+
+  const form = {};
+  const first = (f) => (sec[f] || []).find(Boolean) || '';
+  let title = first('title');
+  if (!title) {
+    const hiring = String(text).match(/(?:hiring|looking for|opening for)\s+(?:an?\s+)?([A-Z][A-Za-z/&+ -]{3,60}?)(?=\s+(?:to|who|with|for|in|at)\b|[.,!\n(]|$)/);
+    title = (lead.slice(0, 4).find((l) => l.length <= 80 && l.split(/\s+/).length <= 9 && !/[.:?!]$/.test(l) && !/^(job description|jd|hiring|we are hiring)$/i.test(l) && !PAY_RX.test(l)) || (hiring && hiring[1]) || '').trim();
+  }
+
+  // Pay never reaches a public field (ADR-0008).
+  let payFound = !!sec.salary;
+  const noPay = (lines) => lines.filter((l) => { const pay = PAY_RX.test(l); payFound ||= pay; return !pay; });
+
+  let desc = noPay(sec.description || lead.filter((l) => l !== title)).join('\n');
+  const needs = noPay(sec.mustHave || []);
+  if (needs.length && desc) desc += '\n\nWhat you need:\n' + needs.map((l) => '- ' + l).join('\n');
+  form.description = desc.replace(/\n{3,}/g, '\n\n').trim();
+
+  for (const f of ['mustHave', 'niceToHave']) form[f] = jdSkills(noPay(sec[f] || [])).join(', ');
+  for (const f of ['preferredCompanies', 'excludeTerms', 'assignmentKeywords']) form[f] = splitList((sec[f] || []).join('\n')).join(', ');
+  for (const f of ['screeningRubric', 'assignmentQuestions']) form[f] = (sec[f] || []).filter(Boolean).join('\n');
+  form.screeningQuestion = (sec.screeningQuestion || []).filter(Boolean).slice(0, 10).join('\n');
+  for (const f of ['hiringManager', 'onBehalfOf', 'publicName', 'scoreWeights']) form[f] = first(f);
+  for (const f of ['headcount', 'assignmentDueDays', 'knowledgeMin', 'maxYears']) form[f] = (first(f).match(/\d+/) || [''])[0];
+  if (!form.headcount) form.headcount = (String(text).match(/\b(\d{1,3})\s+(?:openings?|vacanc(?:y|ies)|positions?)\b/i) || [])[1] || '';
+
+  const yearLines = [first('minYears'), ...(sec.mustHave || []), ...String(text).split('\n').filter((l) => /experience/i.test(l))];
+  for (const l of yearLines) {
+    const m = l.match(/(\d{1,2})\s*(?:-|–|to)\s*(\d{1,2})\s*\+?\s*(?:years?|yrs?)/i) || l.match(/(\d{1,2})\s*\+?\s*(?:years?|yrs?)\b/i);
+    if (m) { form.minYears = m[1]; if (m[2] && !form.maxYears) form.maxYears = m[2]; break; }
+  }
+  if (!form.minYears && first('minYears')) {
+    const m = first('minYears').match(/^\D{0,12}(\d{1,2})(?:\s*(?:-|–|to)\s*(\d{1,2}))?/);
+    if (m) { form.minYears = m[1]; if (m[2] && !form.maxYears) form.maxYears = m[2]; } else if (/fresher/i.test(first('minYears'))) form.minYears = '0';
+  }
+
+  const where = noPay(sec.locations || []).join(', ');
+  form.locations = where ? splitList(where.replace(/\s*[\/(|].*?(\)|$)/g, '').replace(/\b(on-?site|hybrid|remote)\b/gi, '')).join(', ')
+    : JD_CITIES.filter((c) => new RegExp(`\\b${c}\\b`, 'i').test(text)).slice(0, 3).join(', ');
+  const modeIn = first('workMode') || where || String(text);
+  form.workMode = /\bhybrid\b/i.test(modeIn) ? 'hybrid' : /\bremote\b|work from home/i.test(modeIn) ? 'remote' : /\bon-?site\b|work from office|in[- ]office/i.test(modeIn) ? 'onsite' : first('workMode');
+
+  let hard = (sec.hardRequirements || []).filter(Boolean);
+  if (!hard.length) hard = String(text).split('\n').filter((l) => /\b(mandatory|required|must)\b/i.test(l))
+    .map((l) => (l.match(/\b(?:NISM[\s-]*(?:Series[\s-]*)?[IVXLA\d]+(?:-[A-Z])?|CFA|FRM|CFP|CPA|ACCA|CWM)\b/gi) || []).join(' | ')).filter(Boolean);
+  form.hardRequirements = [...new Set(hard.map((l) => l.replace(/[.;]+$/, '').replace(/\s+or\s+|\s*\/\s*/gi, ' | ')))].join('\n');
+
+  for (const k of Object.keys(form)) { form[k] = String(form[k] || '').slice(0, 4000); if (!form[k]) delete form[k]; }
+  if (payFound) notes.push('Salary or budget details were left out, so they are never published (ADR-0008).');
+  if (!title) notes.push('No job title found. Type it in.');
+  const missing = [['description', 'description'], ['mustHave', 'must-have skills'], ['minYears', 'experience'], ['locations', 'location']].filter(([k]) => !form[k]).map(([, l]) => l);
+  if (missing.length) notes.push('Not found in the document: ' + missing.join(', ') + '.');
+  return { title: title.slice(0, 120), form, filled: [...(title ? ['title'] : []), ...Object.keys(form)], notes };
 }
 const resUrl = (cid) => `https://api.github.com/repos/${BK.repo}/contents/resumes/${cid}.enc`;
 // PDF text is read in the uploader's browser (pdf.js) and sent with the file, so every resume is searchable and
@@ -1497,6 +1690,13 @@ ${BASE}/#role=${r.id}`);
     if (m === 'DELETE') { db.templates = db.templates.filter((x) => x !== t); save(); return send(res, 200, { ok: true }); }
   }
   if (m === 'GET' && (rg0 = p.match(/^\/api\/roles\/(\w+)\/check$/))) { const r = role(rg0[1]); return r ? send(res, 200, jdCheck(r)) : send(res, 404, { error: 'not found' }); }
+  if (m === 'POST' && p === '/api/roles/from-jd') {
+    try {
+      const b = await body(req, 7.5e6), text = b.data ? jdFileText(b) : String(b.text || '');
+      if (text.trim().length < 20) return send(res, 400, { error: 'No readable text found. A scanned PDF has none; paste the text instead' });
+      return send(res, 200, roleFromText(text));
+    } catch (e) { return send(res, 400, { error: /zip|document\.xml|offset|header|invalid/i.test(e.message) ? 'Could not read this file. Save it again as DOCX, XLSX or PDF' : e.message }); }
+  }
   if (m === 'POST' && p === '/api/roles') {
     const b = await body(req);
     const tpl = b.template ? db.templates.find((t) => t.id === b.template && t.companyId === co.id) : null;
