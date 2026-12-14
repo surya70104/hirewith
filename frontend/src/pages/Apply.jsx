@@ -39,6 +39,8 @@ export default function Apply({ slug }) {
     if (!file && !/^https:\/\//.test(link)) return setError('Please attach your resume, or paste a https:// link to it.');
     const missing = questions.findIndex((_, i) => (answers[i] || '').trim().length < 2);
     if (missing >= 0) return setError('Please answer: ' + questions[missing]);
+    if (file && file.size > 5 * 1024 * 1024) return setError('Resume must be smaller than 5 MB.');
+    if (file && !/\.(pdf|docx?)$/i.test(file.name)) return setError('Resume must be a PDF, DOC or DOCX file.');
     setSending(true);
     try {
       const reply = await api('POST', '/public/apply/' + slug, {
@@ -49,7 +51,7 @@ export default function Apply({ slug }) {
       });
       setDone(reply);
     } catch (err) {
-      setError(err.message);
+      setError(err instanceof TypeError ? 'Could not send your application (network problem). Please check your connection and try again.' : err.message);
       setSending(false);
     }
   };
@@ -58,8 +60,13 @@ export default function Apply({ slug }) {
     return (
       <PublicPage>
         <h2>Thank you, {form.name.trim().split(' ')[0]}</h2>
-        <p>Your application for <b>{role.title}</b> is in. A real person reads every application.</p>
-        {done.link && <p><a className="btn p" href={done.link}>Open your application page</a></p>}
+        <p>Your application for <b>{role.title}</b> is in. A real person reads every application, and you will hear from us on WhatsApp or email.</p>
+        {done.link && (
+          <>
+            <p><a className="btn p" href={done.link}>Open your application page</a></p>
+            <p className="m">Next: a short conversation with our hiring team there (about 10 minutes), so we know you beyond your resume. You can also ask questions about the job and see your status.</p>
+          </>
+        )}
       </PublicPage>
     );
   }

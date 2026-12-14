@@ -70,7 +70,7 @@ def test_post_text_and_posting_log():
     role = role_for(company, salary="9 LPA", headcount="3")
     kit = company.post(f"/api/roles/{role['id']}/sharekit").json()
     assert kit["text"].endswith(kit["url"]) and "• Openings: 3" in kit["text"] and "LPA" not in kit["text"]
-    assert kit["check"]["total"] == 7 and not kit["check"]["ok"]
+    assert kit["check"]["total"] == 7 and not kit["check"]["ok"] and any(i.get("optional") for i in kit["check"]["items"])
     url = f"/api/roles/{role['id']}/activity"
     company.post(url, json={"kind": "post", "portal": "Indeed", "title": "Posted on Indeed", "url": "javascript:alert(1)"})
     assert company.get(f"/api/roles/{role['id']}").json()["activity"][0]["url"] == ""

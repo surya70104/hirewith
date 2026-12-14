@@ -1,66 +1,85 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { api } from '../api.js';
 import { PageHeader } from '../ui.jsx';
 
-const EMPTY_ZOHO = { dc: 'in', from: '', clientId: '', clientSecret: '', code: '' };
-
-export default function Settings() {
-  const [data, setData] = useState(null);
-  const [form, setForm] = useState({});
-  const [zoho, setZoho] = useState(EMPTY_ZOHO);
-  const [message, setMessage] = useState({ text: '', ok: true });
-
-  const take = (reply) => { setData(reply); setForm(reply.settings); };
-  useEffect(() => { api('GET', '/settings').then(take).catch((e) => setMessage({ text: e.message, ok: false })); }, []);
-  const run = async (action, done) => {
-    setMessage({ text: 'Working…', ok: true });
-    try { await action(); setMessage({ text: done, ok: true }); } catch (e) { setMessage({ text: e.message, ok: false }); }
+function Zoho({ me, saved }) {
+  const s = me.company.settings || {};
+  const [form, setForm] = useState({ from: s.fromEmail || me.company.email, dc: 'in', clientId: '', clientSecret: '', code: '' });
+  const [testTo, setTestTo] = useState(s.zohoFrom || '');
+  const [message, setMessage] = useState({ text: '', ok: false });
+  const [busy, setBusy] = useState(false);
+  const bind = (key, id) => ({ id, value: form[key], onChange: (e) => setForm({ ...form, [key]: e.target.value }) });
+  const run = async (action) => {
+    setBusy(true);
+    try { await action(); } catch (e) { setMessage({ text: e.message, ok: false }); }
+    setBusy(false);
   };
-  const bind = (key) => ({ id: key, value: form[key] || '', onChange: (e) => setForm({ ...form, [key]: e.target.value }) });
-  const zbind = (key) => ({ id: 'z' + key, value: zoho[key], onChange: (e) => setZoho({ ...zoho, [key]: e.target.value }) });
-  const save = () => run(async () => {
-    const { fromEmail = '', resendKey = '', waToken = '', waPhoneId = '' } = form;
-    take(await api('PUT', '/settings', { fromEmail, resendKey, waToken, waPhoneId }));
-  }, 'Saved');
+  const note = <p className={message.ok ? 'ok' : 'err'} role="status">{message.text}</p>;
 
-  if (!data) return <p className="err">{message.text}</p>;
+  if (s.zohoFrom) {
+    return (
+      <div className="card">
+        <h2>Email from your Zoho mailbox</h2>
+        <p className="ok">Connected. Candidate emails are sent from <b>{s.zohoFrom}</b> (Zoho {s.zohoDc}) and appear in that mailbox's Sent folder. Replies come to the same inbox.</p>
+        <label htmlFor="zt">Send a test to</label><input id="zt" value={testTo} onChange={(e) => setTestTo(e.target.value)} />
+        {note}
+        <div className="actions-r">
+          <button onClick={() => window.confirm('Disconnect Zoho Mail? Emails will go back to the outbox only.') && run(async () => { await api('DELETE', '/settings/zoho'); await saved(); })}>Disconnect</button>
+          <button className="p" onClick={() => run(async () => { const r = await api('POST', '/settings/zoho/test', { to: testTo }); setMessage({ text: `Sent to ${r.to}. Check that inbox.`, ok: true }); })}>Send test email</button>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className="card">
+      <h2>Email from your Zoho mailbox</h2>
+      <p className="hint">Send candidate emails from your own address (for example rs@whhoohh.com) through the Zoho Mail API. Takes about three minutes, once.</p>
+      <div className="grid g2" style={{ gap: 32 }}>
+        <ol className="steps-num" style={{ marginTop: 14 }}>
+          <li>Open <a href="https://api-console.zoho.in" target="_blank" rel="noopener noreferrer">api-console.zoho.in</a> (use the .com / .eu console if your Zoho account is there), signed in as the mailbox owner.</li>
+          <li><b>Add Client</b> → <b>Self Client</b> → Create. Copy the <b>Client ID</b> and <b>Client Secret</b>.</li>
+          <li>Open the <b>Generate Code</b> tab. Scope: <code>ZohoMail.messages.CREATE,ZohoMail.accounts.READ</code>. Time duration: 10 minutes. Description: Hirewith. Click Create and copy the code.</li>
+          <li>Paste it here and click Connect within the 10 minutes. The code works once.</li>
+        </ol>
+        <div>
+          <label htmlFor="zf">Send emails from</label><input placeholder="rs@whhoohh.com" {...bind('from', 'zf')} />
+          <label htmlFor="zdc">Zoho data centre</label><select {...bind('dc', 'zdc')}>{['in', 'com', 'eu', 'com.au', 'jp', 'ca', 'sa', 'uk'].map((d) => <option key={d} value={d}>zoho.{d}</option>)}</select>
+          <div className="grid g2" style={{ rowGap: 0 }}>
+            <div><label htmlFor="zi">Client ID</label><input autoComplete="off" {...bind('clientId', 'zi')} /></div>
+            <div><label htmlFor="zk">Client Secret</label><input type="password" autoComplete="off" {...bind('clientSecret', 'zk')} /></div>
+          </div>
+          <label htmlFor="zc">Grant code</label><input autoComplete="off" {...bind('code', 'zc')} />
+          {note}
+          <div className="actions-r"><button className="p" disabled={busy} onClick={() => run(async () => { await api('POST', '/settings/zoho', form); await saved(); })}>Connect Zoho Mail</button></div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export default function Settings({ me, go, saved }) {
+  const s = me.company.settings || {};
+  const [form, setForm] = useState({ fromEmail: s.fromEmail || '', resendKey: s.resendKey || '', waToken: s.waToken || '', waPhoneId: s.waPhoneId || '' });
+  const [message, setMessage] = useState({ text: '', ok: true });
+  const field = (key, id, label) => <div><label htmlFor={id}>{label}</label><input id={id} value={form[key]} onChange={(e) => setForm({ ...form, [key]: e.target.value })} /></div>;
+  const save = async () => {
+    try { await api('PUT', '/settings', form); await saved(); setMessage({ text: 'Saved', ok: true }); } catch (e) { setMessage({ text: e.message, ok: false }); }
+  };
   return (
     <>
       <PageHeader crumbs={<b>Messaging settings</b>} title="Messaging settings" />
-      <p className={message.ok ? 'ok' : 'err'} role="status">{message.text}</p>
-      <div className="card narrow">
-        <h2>Email from your Zoho mailbox</h2>
-        {data.zohoReady ? (
-          <>
-            <p>Connected: <b>{data.settings.zohoFrom}</b></p>
-            <div className="row">
-              <button className="p" onClick={() => run(() => api('POST', '/settings/zoho/test', {}), 'Test email sent')}>Send test email</button>
-              <button onClick={() => run(async () => take(await api('DELETE', '/settings/zoho')), 'Disconnected')}>Disconnect</button>
-            </div>
-          </>
-        ) : (
-          <>
-            <p className="hint">From Zoho's API console: a Self Client's ID, secret and a one-time grant code.</p>
-            <label htmlFor="zdc">Zoho data centre</label>
-            <select {...zbind('dc')}>{['in', 'com', 'eu', 'com.au', 'jp'].map((d) => <option key={d}>{d}</option>)}</select>
-            <label htmlFor="zfrom">Send emails from</label><input {...zbind('from')} />
-            <label htmlFor="zclientId">Client ID</label><input {...zbind('clientId')} />
-            <label htmlFor="zclientSecret">Client Secret</label><input type="password" {...zbind('clientSecret')} />
-            <label htmlFor="zcode">Grant code</label><input {...zbind('code')} />
-            <button className="p" onClick={() => run(async () => { take(await api('POST', '/settings/zoho', zoho)); setZoho(EMPTY_ZOHO); }, 'Zoho Mail connected')}>Connect Zoho Mail</button>
-          </>
-        )}
+      <p className="page-intro">Without keys, every message is saved to the outbox only (dry run). Email goes through Resend; WhatsApp through the Meta WhatsApp Cloud API (business-initiated messages need approved templates; free text only reaches people who messaged you in the last 24 hours).</p>
+      <div className="card">
+        <h2>Email & WhatsApp API keys</h2>
+        <p className="hint">Configure Resend and the Meta WhatsApp Cloud API for live candidate communication.</p>
+        <div className="grid g2" style={{ rowGap: 0 }}>
+          {field('fromEmail', 's1', 'From email (verified in Resend)')}{field('resendKey', 's2', 'Resend API key')}
+          {field('waToken', 's3', 'WhatsApp access token')}{field('waPhoneId', 's4', 'WhatsApp phone number ID')}
+        </div>
+        <p className={message.ok ? 'ok' : 'err'} role="status">{message.text}</p>
+        <div className="actions-r"><button onClick={() => go('roles')}>Back</button><button className="p" onClick={save}>Save changes</button></div>
       </div>
-      <div className="card narrow">
-        <h2>Or email through Resend</h2>
-        <label htmlFor="fromEmail">From address</label><input {...bind('fromEmail')} />
-        <label htmlFor="resendKey">Resend API key</label><input {...bind('resendKey')} />
-        <h2>WhatsApp Business (Cloud API)</h2>
-        <p className="hint">From Meta. Needs a paid plan. Saved keys show only their last three characters.</p>
-        <label htmlFor="waPhoneId">Phone number ID</label><input {...bind('waPhoneId')} />
-        <label htmlFor="waToken">Access token</label><input {...bind('waToken')} />
-        <div className="actions-r"><button className="p" onClick={save}>Save</button></div>
-      </div>
+      <Zoho key={s.zohoFrom || 'off'} me={me} saved={saved} />
     </>
   );
 }

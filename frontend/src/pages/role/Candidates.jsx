@@ -1,85 +1,117 @@
-import { Fragment, useState } from 'react';
+import { useState } from 'react';
 import { api } from '../../api.js';
-import CandidatePanel from './CandidatePanel.jsx';
+import { FILTERS, IntroButton, LiPill, ProfileLink, ResumeHit, SORTS, SrcPill, TalkPill, VPill, savedKeywords, stageName, visible } from './common.jsx';
 
-const FILTERS = [
-  ['all', 'All', (c) => c.verdict !== 'not-fit'],
-  ['fit', 'Verified fit', (c) => c.verdict === 'fit'],
-  ['maybe', 'Maybe', (c) => c.verdict === 'maybe'],
-  ['not-fit', 'Not a fit', (c) => c.verdict === 'not-fit'],
-];
-const searchable = (c) => [c.name, c.title, c.location, c.email, c.phone, c.verdictNote, (c.skills || []).join(' '), c.text].join(' ').toLowerCase();
-
-export default function Candidates({ roleId, people, journey, reload, open, setOpen }) {
-  const [filter, setFilter] = useState('all');
-  const [query, setQuery] = useState('');
-  const [sort, setSort] = useState('score');
-  const [invited, setInvited] = useState('');
-  // shows who would be emailed and asks first; nothing goes out without the confirmation
-  const invite = async () => {
-    const url = `/roles/${roleId}/invite-talk`;
+function InviteBox({ roleId, close, reload }) {
+  const [preview, setPreview] = useState(null);
+  const [message, setMessage] = useState({ text: '', ok: true });
+  const [busy, setBusy] = useState(false);
+  if (!preview) {
+    api('POST', `/roles/${roleId}/invite-talk`, { preview: true }).then(setPreview).catch((e) => setMessage({ text: e.message, ok: false }));
+    return <div className="card"><p className={message.ok ? 'hint' : 'err'}>{message.text || 'Loading…'}</p></div>;
+  }
+  const send = async () => {
+    setBusy(true);
+    setMessage({ text: `Sending… (about ${Math.ceil(preview.count * 0.6)} s)`, ok: true });
     try {
-      const preview = await api('POST', url, { preview: true });
-      if (!preview.count) return setInvited('Nobody is waiting for an invitation.');
-      const sample = preview.samples[0];
-      if (!window.confirm(`Email ${preview.count} candidate(s) an invitation?\n\nExample, to ${sample.name}:\n${sample.subject}\n\n${sample.body.slice(0, 500)}…`)) return;
-      setInvited('Sending…');
-      const r = await api('POST', url, {});
-      setInvited(`Sent ${r.sent}, failed ${r.failed}.`);
+      const r = await api('POST', `/roles/${roleId}/invite-talk`, {});
+      setMessage({ text: `Sent ${r.sent}${r.failed ? `, failed ${r.failed} (see Messages)` : ''}.`, ok: true });
       await reload();
-    } catch (e) { setInvited(e.message); }
+    } catch (e) { setMessage({ text: e.message, ok: false }); setBusy(false); }
   };
-
-  if (!people.length) return <div className="card blank"><h3>No applicants yet.</h3><p>Share the apply link. Everyone who applies appears here, ranked by score.</p></div>;
-  const keep = FILTERS.find(([key]) => key === filter)[2];
-  const shown = people
-    .filter((c) => keep(c) && searchable(c).includes(query.trim().toLowerCase()))
-    .sort((a, b) => (sort === 'score' ? b.score - a.score : b.createdAt.localeCompare(a.createdAt)));
-
   return (
-    <div className="card table-card">
-      <div className="table-head tools">
-        <input type="search" placeholder="Search name, skill, city…" aria-label="Search candidates" value={query} onChange={(e) => setQuery(e.target.value)} />
-        <div className="segc">
-          {FILTERS.map(([key, label, test]) => (
-            <button key={key} className={filter === key ? 'on' : ''} onClick={() => setFilter(key)}>{label} ({people.filter(test).length})</button>
-          ))}
-        </div>
-        <select aria-label="Sort by" value={sort} onChange={(e) => setSort(e.target.value)}>
-          <option value="score">Best score</option>
-          <option value="new">Newest</option>
-        </select>
-        <button onClick={invite}>Invite to conversation</button>
-        <span className="hint" role="status">{invited}</span>
-      </div>
-      <div className="scroll-x">
-        <table className="tbl applicants">
-          <thead><tr><th>Candidate</th><th>Score</th><th>Stage</th><th>Notice</th><th>Resume</th><th></th></tr></thead>
-          <tbody>
-            {shown.map((c) => (
-              <Fragment key={c.id}>
-                <tr>
-                  <td>
-                    <b>{c.name}</b>
-                    {c.verdict && <span className={'pill ' + (c.verdict === 'fit' ? 'v-fit' : c.verdict === 'maybe' ? 'v-maybe' : 'v-no')}>{c.verdict === 'not-fit' ? 'not a fit' : c.verdict}</span>}
-                    <div className="hint">{[c.title, c.location].filter(Boolean).join(' · ')}</div>
-                  </td>
-                  <td><div className="score">{c.score}<div className="scbar"><span style={{ width: Math.max(4, c.score || 0) + '%' }} /></div></div></td>
-                  <td>{c.stage}</td>
-                  <td>{c.notice}</td>
-                  <td>
-                    {c.resume && <a href={`/api/candidates/${c.id}/resume`}>Download</a>}
-                    {!c.resume && c.resumeUrl && <a href={c.resumeUrl} target="_blank" rel="noopener noreferrer">Open link</a>}
-                  </td>
-                  <td><button onClick={() => setOpen(open === c.id ? '' : c.id)}>{open === c.id ? 'Hide' : 'Details'}</button></td>
-                </tr>
-                {open === c.id && <tr><td colSpan={6}><CandidatePanel c={c} journey={journey} reload={reload} /></td></tr>}
-              </Fragment>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      {!shown.length && <div className="empty">No candidates match.</div>}
+    <div className="card">
+      <h3>Invite applicants to the hiring-team conversation</h3>
+      <p>{preview.count} applicant(s) haven't shared their story and haven't been invited: {preview.strong} get the "next step" email, {preview.count - preview.strong} (score under 40) get an honest, kind note that still invites them. Sent from your connected mailbox, one by one; each is logged in Messages.</p>
+      {preview.samples.map((x) => (
+        <details key={x.name}><summary>Example for {x.name} (score {x.score}): {x.subject}</summary><pre className="intro">{x.body}</pre></details>
+      ))}
+      <div className="row"><button className="n" onClick={close}>Cancel</button><button className="p n" disabled={busy || !preview.count} onClick={send}>Send {preview.count} email(s)</button></div>
+      <p className={message.ok ? 'ok' : 'err'} role="status">{message.text}</p>
     </div>
+  );
+}
+
+export default function Candidates({ role, people, view, setView, reload, review }) {
+  const [inviting, setInviting] = useState(false);
+  const [indexing, setIndexing] = useState('');
+  const shown = visible(people, view, role.journey);
+  const keywords = savedKeywords(people);
+  const unindexed = people.filter((c) => c.resume?.kind === 'pdf' && !c.resumeText);
+  const set = (fields) => setView((v) => ({ ...v, ...fields }));
+  const toggle = (k) => set({ kw: view.kw.includes(k) ? view.kw.filter((x) => x !== k) : [...view.kw, k] });
+  const index = async () => {
+    let n = 0;
+    for (const c of unindexed) {
+      n += 1;
+      setIndexing(`Reading ${n} of ${unindexed.length}…`);
+      try { await window.ResumeViewer.indexPdf(c.id); } catch { /* left unsearchable */ }
+    }
+    setIndexing('');
+    await reload();
+  };
+  return (
+    <>
+      {inviting && <InviteBox roleId={role.id} close={() => setInviting(false)} reload={reload} />}
+      <div className="card table-card">
+        <div className="table-head">
+          <div className="toolbar">
+            <input placeholder="Search name, skill, location or anything in resumes" value={view.q} onChange={(e) => set({ q: e.target.value })} />
+            <span className="sp" />
+            <button className="p" title="Applicant list, resume tabs and side-by-side compare" onClick={() => review((shown.find((c) => c.resume) || shown[0])?.id)}>Review resumes</button>
+            <button title="Email applicants an invitation to the hiring-team conversation" onClick={() => setInviting(true)}>✉ Invite to conversation</button>
+          </div>
+          <div className="filters">
+            <div className="chips">{FILTERS.map(([key, label]) => <button key={key} className={'chip ' + (view.filter === key ? 'on' : '')} onClick={() => set({ filter: key })}>{label}</button>)}</div>
+            <select aria-label="Sort" value={view.sort} onChange={(e) => set({ sort: e.target.value })}>{SORTS.map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select>
+          </div>
+          {keywords.length > 0 && (
+            <div className="kwbar">
+              <span className="hint">Saved keywords:</span>
+              {keywords.map(([l, o]) => <button key={l} className={'chip ' + (view.kw.includes(l) ? 'on' : '')} onClick={() => toggle(l)}>{o.k} <small>{o.n}</small></button>)}
+              {view.kw.length > 0 && <button className="chip" onClick={() => set({ kw: [] })}>Clear</button>}
+            </div>
+          )}
+          {unindexed.length > 0 && (
+            <p className="hint">{unindexed.length} PDF resume{unindexed.length > 1 ? 's are' : ' is'} not searchable yet. <button onClick={index} disabled={!!indexing}>{indexing || 'Make them searchable'}</button></p>
+          )}
+        </div>
+        {shown.length > 0 ? (
+          <div className="scroll-x">
+            <table className="tbl applicants">
+              <thead><tr><th>Candidate</th><th>Score</th><th>Status</th><th>Stage</th><th>Notice</th><th>Intro</th><th /></tr></thead>
+              <tbody>
+                {shown.map((c) => (
+                  <tr key={c.id} className={c.verdict === 'not-fit' ? 'dim' : ''} onClick={() => review(c.id)}>
+                    <td>
+                      <div className="who">
+                        <span className="avatar">{(c.name || '?').trim().charAt(0)}</span>
+                        <div>
+                          <div className="nm">{c.name}</div>
+                          <div className="hd clamp1">{[c.headline || c.title, c.location].filter(Boolean).join(' · ')}</div>
+                          {c.keywords?.length > 0 && (
+                            <div className="kw">{c.keywords.slice(0, 4).map((k) => <span key={k} className="chip kwc">{k}</span>)}{c.keywords.length > 4 && <span className="hint">+{c.keywords.length - 4}</span>}</div>
+                          )}
+                          <ResumeHit c={c} q={view.q} />
+                        </div>
+                      </div>
+                    </td>
+                    <td><div className="score">{c.score}<div className="scbar"><span style={{ width: Math.max(4, c.score) + '%' }} /></div></div></td>
+                    <td><SrcPill c={c} /> <VPill c={c} /> <LiPill c={c} /> <TalkPill c={c} />{c.sourced && !c.outreachOk && <> <span className="pill">needs approval</span></>}{c.outreachSent && <> <span className="pill contacted">contacted</span></>}{(c.resume || c.resumeUrl) && <> <span className="pill">CV</span></>}</td>
+                    <td><span className="stage-dot">{stageName(role.journey, c.stageId)}</span>{c.assignment?.answers && <div className="hint">assignment in</div>}</td>
+                    <td>{c.notice}</td>
+                    <td><IntroButton c={c} roleTitle={role.title} reload={reload} /></td>
+                    <td><ProfileLink c={c} /></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <div className="empty">{view.filter === 'applied' ? <>No applications yet. Share the apply link above, or see <b>Post & Share</b>.</> : 'No candidates match.'}</div>
+        )}
+      </div>
+      <p className="hint">{shown.length} shown of {people.length}. {view.hideNotFit && view.filter !== 'notfit' ? '"Not a fit" is hidden.' : ''}</p>
+    </>
   );
 }

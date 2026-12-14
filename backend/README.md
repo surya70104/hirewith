@@ -29,13 +29,13 @@ Set `TEST_DATABASE_URL` to run them against PostgreSQL.
 - [x] Apply page, candidate page (status, resume, knowledge questions, withdraw), resumes, scoring, applicant list
 - [x] Candidate actions, pipeline, journey, messages, Q&A, assignment, candidate conversation
 - [x] Bulk "invite to conversation" and job description check
-- [ ] Compare candidates, resume review workspace, role-page summary cards, new and waiting badges, role templates
+- [x] Resume review and compare, saved keywords, candidate briefs, summary cards, badges, role templates (screens match the old app)
 - [x] Upload and templates, office map, post and share, job description check, LinkedIn posting
 - [x] Interviews, calendar and feed; email (Zoho Mail, Resend) and WhatsApp sending; hiring-desk alerts
 - [x] Sourcing (searches, agent, approval queue), import, LinkedIn connection tracker, API key
 - [x] Admin page, pricing, request access, CRM leads, encrypted keys, backup and data move
 
-Different from the current app on purpose: the Google Jobs markup carries no salary (ADR-0008). A feed source for the sourcing agent must be a public https address.
+Different from the current app on purpose: the Google Jobs markup carries no salary (ADR-0008). Saved feed and GitHub keys are not sent back to the browser. A feed source for the sourcing agent must be a public https address.
 
 Messages are sent only once a sender is connected under Messaging settings; until then they wait in the outbox.
 Keys saved there are encrypted when `HIRING_SECRET_KEY` is set (required on a public address).

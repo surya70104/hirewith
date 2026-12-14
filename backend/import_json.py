@@ -10,13 +10,13 @@ from pathlib import Path
 
 from app.company import save_settings
 from app.core import clean, new_id, now
-from app.db import AccessRequest, Activity, Alert, InviteInfo, PlanLog, CompanySettings, RoleSourcing, Task, Candidate, Company, Hire, Invite, Message, Question, Resume, Role, Session
+from app.db import AccessRequest, Activity, Alert, InviteInfo, PlanLog, RoleTemplate, CompanySettings, RoleSourcing, Task, Candidate, Company, Hire, Invite, Message, Question, Resume, Role, Session
 
 
 def main(path: str) -> None:
     with open(path, encoding="utf-8") as handle:
         old = clean(json.load(handle))
-    added = {"companies": 0, "invites": 0, "roles": 0, "candidates": 0, "resumes": 0, "messages": 0, "questions": 0, "hires": 0, "activity": 0, "settings": 0, "tasks": 0, "sourcing": 0, "requests": 0, "plan changes": 0, "alerts": 0}
+    added = {"companies": 0, "invites": 0, "roles": 0, "candidates": 0, "resumes": 0, "messages": 0, "questions": 0, "hires": 0, "activity": 0, "settings": 0, "tasks": 0, "sourcing": 0, "requests": 0, "plan changes": 0, "alerts": 0, "templates": 0}
     with Session() as db:
         for c in old.get("companies", []):
             if not db.get(Company, c["id"]):
@@ -88,6 +88,10 @@ def main(path: str) -> None:
                 for x in old.get(key, []):
                     db.add(model(id=new_id("x_"), ts=x.get("ts") or now(), data=x))
                     added[label] += 1
+        for t in old.get("templates", []):
+            if db.get(Company, t.get("companyId")) and not db.get(RoleTemplate, t["id"]):
+                db.add(RoleTemplate(id=t["id"], company_id=t["companyId"], ts=t.get("createdAt") or now(), data=t))
+                added["templates"] += 1
         db.commit()
     print("Added:", ", ".join(f"{n} {name}" for name, n in added.items()))
 

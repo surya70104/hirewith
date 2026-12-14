@@ -1,6 +1,7 @@
 """What the company does with applicants: move, verdict, notes, contact, intro, messages and questions."""
 import re
 import time
+import unicodedata
 
 from fastapi import APIRouter, Depends
 from sqlalchemy import select
@@ -8,9 +9,11 @@ from sqlalchemy import select
 from .candidates import for_company, normal_phone, remove_candidates, rescore
 from .company import settings_of
 from .core import now
+from .scoring import number
+from .sourcing import log_activity
 from .db import Candidate, Company, Message, Question, Role
 from .deps import ApiError, BASE_URL, database, public_name, signed_in
-from .journey import change, first_name, intro_message, move, record_message, send_message, talk_invite, wa_number
+from .journey import change, draft_outreach, first_name, intro_message, move, record_message, send_message, talk_invite, wa_number
 from .messaging import WA_LANG, can_email, desk_post, desk_ready
 from .models import Body
 
@@ -37,6 +40,14 @@ class Move(Body):
 class Verdict(Body):
     verdict: str = ""
     verdictNote: str = ""
+    evidence: list = []
+    note: str = ""
+    by: str = ""
+    years: str | float | None = None
+    notice: str = ""
+    location: str = ""
+    title: str = ""
+    headline: str = ""
 
 
 class Note(Body):
@@ -83,9 +94,21 @@ def verdict(candidate_id: str, body: Verdict, co: Company = Depends(signed_in), 
     row, role = own(db, co, candidate_id)
     if body.verdict not in ("", "fit", "maybe", "not-fit"):
         raise ApiError(400, "unknown verdict")
-    change(row, f"Verified{': ' + body.verdict if body.verdict else ' cleared'} by {co.email}",
-           verdict=body.verdict, verdictNote=body.verdictNote[:300])
+    links = [{"label": str(e.get("label") or "link")[:80], "url": str(e.get("url"))[:500] if str(e.get("url") or "").startswith(("https://", "http://")) else ""}
+             for e in body.evidence[:10] if isinstance(e, dict)]
+    fields = {"evidence": [*(row.data.get("evidence") or []), *links][-20:]}
+    if body.note:
+        fields["text"] = "\n".join(x for x in (row.data.get("text"), "Verified: " + body.note[:1500]) if x)
+    facts = {k: getattr(body, k)[:300] for k in ("notice", "location", "title", "headline") if getattr(body, k)}
+    if body.years:
+        facts["years"] = number(body.years)
+    fields.update(facts)
+    if body.verdict or not (links or body.note or facts):
+        fields.update(verdict=body.verdict, verdictNote=body.verdictNote[:300])
+    cleared = "verdict" in fields and not body.verdict
+    change(row, f"Verified{': ' + body.verdict if body.verdict else ' cleared' if cleared else ''} by {(body.by or 'user')[:80]}", **fields)
     rescore(role, row)
+    change(row, draft=draft_outreach(role, row.data, co))
     return saved(db, row, role, co)
 
 
@@ -120,7 +143,8 @@ def contact(candidate_id: str, body: Contact, co: Company = Depends(signed_in), 
 def greeting(candidate_id: str, body: Greeting, co: Company = Depends(signed_in), db=Depends(database)):
     """The name the intro greets them by, for names written surname first. Empty goes back to automatic."""
     row, role = own(db, co, candidate_id)
-    change(row, firstName="".join(ch for ch in body.firstName if ch.isalpha() or ch in " .'-").strip()[:40])
+    # letters and vowel marks of any script, so Indian names survive
+    change(row, firstName="".join(ch for ch in body.firstName if unicodedata.category(ch)[0] in "LM" or ch in " .'-").strip()[:40])
     return saved(db, row, role, co)
 
 
@@ -236,6 +260,8 @@ def invite_talk(role_id: str, body: Invite, co: Company = Depends(signed_in), db
             failed += 1
         db.commit()  # each one is saved as it goes, so nobody is emailed twice if this stops half way
         time.sleep(0.4)  # gentle on the mailbox
+    log_activity(db, co, role, "note", "email", f"Invited {sent} applicant(s) to the hiring-team conversation by email", f"{failed} failed" if failed else "")
+    db.commit()
     return {"sent": sent, "failed": failed, "left": len(waiting) - sent}
 
 

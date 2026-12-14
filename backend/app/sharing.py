@@ -17,7 +17,7 @@ from .vault import seal, unseal
 from .deps import ApiError, BASE_URL, LOCAL, database, public_name, signed_in
 from .jdreader import file_text, role_from_text
 from .models import Body
-from .post import jd_check, share_kit
+from .post import extras, jd_check, share_kit
 
 router = APIRouter()
 
@@ -58,7 +58,8 @@ def kit_for(role: Role, co: Company) -> dict:
 @router.post("/api/roles/{role_id}/sharekit", tags=["Post and share"])
 def sharekit(role_id: str, co: Company = Depends(signed_in), db=Depends(database)):
     role = own_role(db, co, role_id)
-    return {**kit_for(role, co), "check": jd_check(role.form)}
+    kit = kit_for(role, co)
+    return {**kit, **extras(role.form, kit["url"], BASE_URL), "check": jd_check(role.form)}
 
 
 class Entry(Body):
@@ -67,12 +68,15 @@ class Entry(Body):
     title: str = ""
     detail: str = ""
     url: str = ""
+    viewed: int = 0
+    captured: int = 0
 
 
 def log(db, co: Company, role: Role, entry: Entry) -> dict:
     activity_id, ts = new_id("a_"), now()
     data = {"id": activity_id, "companyId": co.id, "roleId": role.id, "ts": ts, "kind": entry.kind[:20], "portal": entry.portal[:30],
-            "title": entry.title[:160], "detail": entry.detail[:2000], "url": entry.url[:500] if entry.url.startswith(("https://", "http://")) else ""}
+            "title": entry.title[:160], "detail": entry.detail[:2000], "url": entry.url[:500] if entry.url.startswith(("https://", "http://")) else "",
+            "viewed": entry.viewed, "captured": entry.captured}
     db.add(Activity(id=activity_id, company_id=co.id, role_id=role.id, ts=ts, data=data))
     db.commit()
     return data
@@ -80,7 +84,7 @@ def log(db, co: Company, role: Role, entry: Entry) -> dict:
 
 @router.post("/api/roles/{role_id}/activity", tags=["Post and share"])
 def add_activity(role_id: str, entry: Entry, co: Company = Depends(signed_in), db=Depends(database)):
-    return log(db, co, own_role(db, co, role_id), entry)
+    return {"ok": True, **log(db, co, own_role(db, co, role_id), entry)}
 
 
 def activity_of(db, role: Role) -> list[dict]:

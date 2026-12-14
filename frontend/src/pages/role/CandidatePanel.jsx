@@ -1,108 +1,238 @@
+// The details panel of the review screen.
 import { useState } from 'react';
 import { api } from '../../api.js';
-import Schedule from './Schedule.jsx';
+import { IntroButton, LiPill, ProfileLink, SrcPill, VPill, ago, copy, fmtPhone, openTab } from './common.jsx';
 
-const waLink = (phone, text) => {
-  let d = String(phone || '').replace(/\D/g, '').replace(/^0+/, '');
-  if (d.length === 10) d = '91' + d;
-  return d.length >= 11 ? `https://wa.me/${d}?text=${encodeURIComponent(text)}` : '';
-};
-const when = (ts) => new Date(ts).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
-
-// Everything about one applicant, and what the recruiter can do with them.
-export default function CandidatePanel({ c, journey, reload }) {
+function LinkedInSection({ c, run }) {
+  const l = c.li || { state: 'none' };
+  const state = l.state || 'none';
+  const [draft, setDraft] = useState(l.greeting || '');
+  const [reply, setReply] = useState('');
   const [note, setNote] = useState('');
-  const [contact, setContact] = useState({ phone: c.phone || '', email: c.email || '' });
-  const [greet, setGreet] = useState(c.firstName || '');
-  const [reason, setReason] = useState(c.verdictNote || '');
+  if (!c.liProfile) return null;
+  const when = (k) => (l[k] ? new Date(l[k]).toLocaleDateString() : '');
+  const post = (body) => api('POST', `/candidates/${c.id}/linkedin`, body);
+  const button = (event, label, primary) => (
+    <button className={'n ' + (primary ? 'p' : '')} onClick={() => {
+      const body = { event, by: 'manual' };
+      if (event === 'greeted') body.text = draft;
+      if (event === 'replied' && reply.trim()) body.text = reply.trim();
+      run(() => post(body));
+    }}>{label}</button>
+  );
+  const open = <a className="btn n" href={c.liProfile} target="_blank" rel="noopener noreferrer">Open profile ↗</a>;
+  const body = {
+    none: <><p className="hint">Not invited yet.</p><div className="row">{open}{button('invited', 'Mark invited', true)}{button('accepted', 'Already connected')}</div></>,
+    invited: <><p className="hint">Invited {when('invitedAt')} ({l.invitedAt && ago(l.invitedAt)}). Waiting for them to accept.</p><div className="row">{open}{button('accepted', 'Mark accepted', true)}{button('withdrawn', 'Withdrawn')}</div></>,
+    accepted: (
+      <>
+        <p className="hint">Accepted {when('acceptedAt')}. Send this greeting on LinkedIn, then mark it sent.</p>
+        <textarea rows={5} aria-label="Greeting" value={draft} onChange={(e) => setDraft(e.target.value)} />
+        <div className="row">
+          <button className="n" onClick={() => { copy(draft); openTab(c.liProfile); setNote('Copied ✓'); }}>Copy & open profile</button>
+          <button className="n" onClick={() => { run(() => post({ greeting: draft })); setNote('Saved ✓'); }}>Save draft</button>
+          {button('greeted', 'Mark greeted', true)}
+        </div>
+        <p className="hint">{note}</p>
+      </>
+    ),
+    greeted: (
+      <>
+        <p className="hint">Greeted {when('greetedAt')}. Paste their reply if they answer.</p>
+        <textarea rows={2} placeholder="Their reply (optional)" value={reply} onChange={(e) => setReply(e.target.value)} />
+        <div className="row">{open}{button('replied', 'Mark replied', true)}{button('declined', 'Not interested')}</div>
+      </>
+    ),
+    replied: <><p className="hint">Replied {when('repliedAt')}. Continue in the journey above.</p><div className="row">{open}{button('declined', 'Not interested')}</div></>,
+    declined: <p className="hint">Not interested. No further LinkedIn messages.</p>,
+    withdrawn: <><p className="hint">Invite withdrawn {when('withdrawnAt')}.</p><div className="row">{open}{button('invited', 'Invite again')}</div></>,
+  }[state];
+  return (
+    <section className="li-sec">
+      <h4>LinkedIn <LiPill c={c} /></h4>
+      {body}
+      {state !== 'none' && <button className="linklike" onClick={() => { if (window.confirm('Reset LinkedIn tracking for ' + c.name + '?')) run(() => post({ event: 'reset', by: 'manual' })); }}>Reset LinkedIn tracking</button>}
+    </section>
+  );
+}
+
+export default function CandidatePanel({ c, role, me, desk, reload, keyword, closeTab, ask }) {
+  const [stage, setStage] = useState(c.stageId);
+  const [note, setNote] = useState('');
+  const greeted = (c.intro?.match(/^Hi ([^,]+),/) || [])[1] || '';
+  const [greet, setGreet] = useState(greeted);
+  const [word, setWord] = useState('');
+  const [meeting, setMeeting] = useState({ at: '', mode: 'online', link: '', interviewer: '' });
+  const [message, setMessage] = useState(ask ? `Hi ${(c.name || '').split(' ')[0]}, thanks for applying for ${role.title}. Please upload your resume here so we can review your application: ${c.selfLink}` : '');
+  const [sent, setSent] = useState('');
   const [error, setError] = useState('');
-  const base = '/candidates/' + c.id;
+  const [deskError, setDeskError] = useState('');
 
   const run = async (action) => {
     setError('');
     try { await action(); await reload(); } catch (e) { setError(e.message); }
   };
-  // the link opens the recruiter's own app straight away; this only records that it happened
-  const introSent = (channel) => () => run(() => api('POST', base + '/intro', { channel }));
-  const wa = waLink(c.phone, c.intro);
-  const mail = c.email && `mailto:${encodeURIComponent(c.email)}?subject=${encodeURIComponent('Your application')}&body=${encodeURIComponent(c.intro)}`;
+  const post = (path, body) => api('POST', `/candidates/${c.id}${path}`, body);
+  const first = (c.name || '').trim().split(/\s+/)[0];
+  const who = role.form.publicName || 'our team';
+  const settings = me.company.settings || {};
+  const provider = !!(settings.waToken || settings.resendKey || settings.zohoFrom);
+  const verified = c.text && /Verified:/.test(c.text) ? c.text.split('\n').filter((l) => l.startsWith('Verified:')).map((l) => l.replace(/^Verified:\s*/, '')).join('\n') : '';
+  const reasons = String(c.reasons || '').split(';').map((s) => s.trim()).filter(Boolean);
+  const bind = (key) => ({ value: meeting[key], onChange: (e) => setMeeting({ ...meeting, [key]: e.target.value }) });
+
+  const template = async (name, params) => {
+    setDeskError('');
+    setSent('Sending…');
+    try { await post('/wa-template', { template: name, params }); setSent('✓ Sent'); await reload(); } catch (e) { setSent(''); setDeskError(e.message); }
+  };
+  const editContact = () => {
+    const phone = window.prompt('Phone with country code, e.g. +91 98765 43210:', c.phone || '');
+    if (phone === null) return;
+    const email = window.prompt('Email:', c.email || '');
+    if (email === null) return;
+    run(() => api('PUT', `/candidates/${c.id}/contact`, { phone: phone.trim(), email: email.trim() }));
+  };
+  const own = (channel) => () => {
+    const text = message.trim();
+    if (!text) return setError('Write the message first.');
+    if (!c.outreachOk) return setError('Approve outreach first.');
+    if (channel === 'whatsapp') openTab(`https://wa.me/${c.waNumber}?text=${encodeURIComponent(text)}`);
+    else window.open(`mailto:${encodeURIComponent(c.email)}?subject=${encodeURIComponent(role.title)}&body=${encodeURIComponent(text)}`, '_blank');
+    run(() => post('/message', { manual: channel, text }));
+  };
 
   return (
-    <div className="panel">
-      <p><b>Why this score:</b> {c.reasons}</p>
-      <p className="hint">{[c.email, c.phone, c.source].filter(Boolean).join(' · ')}</p>
-
-      <div className="row">
-        <label htmlFor={'mv' + c.id}>Stage</label>
-        <select id={'mv' + c.id} value={c.stageId} onChange={(e) => run(() => api('POST', base + '/move', { stageId: e.target.value }))}>
-          {journey.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-        </select>
+    <>
+      <div className="wi-h">
+        <div><h3>{c.name}</h3><div className="hint">{c.headline || c.title}{(c.headline || c.title) && ' · '}{c.location}{c.notice && ` · notice: ${c.notice}`}{c.years ? ` · ${c.years} yrs` : ''}</div></div>
+        <span className="bigscore">{c.score}</span>
       </div>
-
-      <h4>Your verdict</h4>
-      <div className="row">
-        {[['fit', 'Fit'], ['maybe', 'Maybe'], ['not-fit', 'Not a fit'], ['', 'Clear']].map(([value, label]) => (
-          <button key={label} className={value && c.verdict === value ? 'p' : ''} onClick={() => run(() => api('POST', base + '/evidence', { verdict: value, verdictNote: value ? reason : '' }))}>{label}</button>
-        ))}
-        <input aria-label="Reason for the verdict" placeholder="Reason (one line)" value={reason} onChange={(e) => setReason(e.target.value)} />
+      <div className="cc-pills"><SrcPill c={c} /><VPill c={c} />{c.outreachSent && <span className="pill">contacted</span>}{c.sourced && !c.outreachOk && <span className="pill">needs approval</span>}</div>
+      <div className="contact">
+        {c.email && <a href={'mailto:' + c.email}>{c.email}</a>}
+        {c.phone && <a href={'tel:' + (c.waNumber ? '+' + c.waNumber : c.phone)}>{fmtPhone(c.phone)}</a>}
+        <ProfileLink c={c} />
+        {c.resumeUrl && <a href={c.resumeUrl} target="_blank" rel="noopener noreferrer">Resume link ↗</a>}
       </div>
-
-      {c.intro && (
-        <>
-          <h4>Intro message</h4>
-          <pre className="intro">{c.intro}</pre>
-          <div className="row">
-            {wa && <a className="btn p" href={wa} target="_blank" rel="noopener noreferrer" onClick={introSent('whatsapp')}>WhatsApp intro</a>}
-            {mail && <a className="btn" href={mail} onClick={introSent('email')}>Email intro</a>}
-            <input aria-label="Name to greet them by" placeholder="Greet them as…" value={greet} onChange={(e) => setGreet(e.target.value)} />
-            <button onClick={() => run(() => api('POST', base + '/greeting', { firstName: greet }))}>Change greeting</button>
-          </div>
-          {c.introSentAt && <p className="hint">Intro sent {when(c.introSentAt)}.</p>}
-        </>
+      <div className="actions">
+        <div className="row">
+          <label htmlFor="mv" className="n">Stage</label>
+          <select id="mv" value={stage} onChange={(e) => setStage(e.target.value)}>{role.journey.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select>
+          <button className="p n" onClick={() => run(() => post('/move', { stageId: stage }))}>Move</button>
+        </div>
+        <div className="hint">Moving sends that stage's message{c.outreachOk ? '' : ' (only after outreach is approved)'}.</div>
+        {c.sourced && !c.outreachOk && <button onClick={() => run(() => post('/approve-outreach', {}))}>Approve outreach</button>}
+      </div>
+      <section className="wa-biz">
+        <h4>WhatsApp from the business number <button className="n" title="Add or correct phone and email" style={{ float: 'right', padding: '2px 8px' }} onClick={editContact}>Edit contact</button></h4>
+        {desk ? (c.waNumber ? (
+          <>
+            <div className="row">
+              <button className="n p" onClick={() => template('hirewith_application_update', [first, role.title, who, c.selfLink])}>Ask for resume</button>
+              <button className="n" onClick={() => {
+                const detail = window.prompt('Interview details (no address; it goes in the middle of the message):', 'an interview tomorrow, in person in Hyderabad or online');
+                if (detail?.trim()) template('hirewith_interview_invite', [first, role.title, detail.trim(), c.selfLink]);
+              }}>Interview invite</button>
+            </div>
+            <p className="hint">{sent || 'Sends a Meta-approved template from the hiring number. Replies arrive in the WhatsApp Business app.'}</p>
+          </>
+        ) : <p className="hint">Add a phone number (Edit contact) to message them here.</p>) : <p className="hint">WhatsApp Cloud API is not set up on the server.</p>}
+        <p className="err">{deskError}</p>
+      </section>
+      {c.brief && (
+        <section className="brief">
+          <h4>Candidate brief <span className="hint">{new Date(c.brief.at).toLocaleString()}</span></h4>
+          <div style={{ whiteSpace: 'pre-wrap' }}>{c.brief.text}</div>
+          <button className="n" onClick={() => copy(c.brief.text)}>Copy</button>
+        </section>
       )}
-
-      {(c.screening || []).length > 0 && <h4>Answers on the apply page</h4>}
-      {(c.screening || []).map((x) => <p key={x.q}><b>{x.q}</b><br />{x.a}</p>)}
-      {c.talk?.answers && (
-        <details className="faq">
-          <summary>Their own story ({when(c.talk.submittedAt)})</summary>
+      {c.talk?.submittedAt && (
+        <details open={!c.brief}>
+          <summary>Their story ({new Date(c.talk.submittedAt).toLocaleDateString()})</summary>
           {c.talk.answers.filter((x) => x.a).map((x) => <p key={x.q}><b>{x.q}</b><br />{x.a}</p>)}
         </details>
       )}
-      {c.assignment && (
-        <details className="faq">
-          <summary>Assignment: {c.assignment.answers ? 'submitted' : 'waiting'}{c.assignment.autoScore != null && ` · keyword check ${c.assignment.autoScore}%`}</summary>
-          {c.assignment.questions.map((q) => <p key={q.id}><b>{q.q}</b><br />{c.assignment.answers?.find((a) => a.id === q.id)?.a || '—'}</p>)}
+      <LinkedInSection key={c.li?.state || 'none'} c={c} run={run} />
+      <section>
+        <h4>Interviews</h4>
+        {(c.interviews || []).map((iv) => (
+          <p key={iv.id} className="hint">
+            {iv.at ? new Date(iv.at).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : 'Time to be confirmed'} · {iv.mode}
+            {iv.link && <> · <a href={iv.link} target="_blank" rel="noopener noreferrer">link</a></>} · {iv.status}{iv.rating ? ` · ${iv.rating}/5` : ''}
+          </p>
+        ))}
+        <details>
+          <summary>Schedule interview</summary>
+          <label htmlFor="iva">Date and time</label><input id="iva" type="datetime-local" {...bind('at')} />
+          <label htmlFor="ivm">Mode</label><select id="ivm" {...bind('mode')}><option value="online">Online</option><option value="in-person">In person</option></select>
+          <label htmlFor="ivl">Meeting link (Google Meet, etc.)</label><input id="ivl" placeholder="https://meet.google.com/..." {...bind('link')} />
+          <label htmlFor="ivw">Interviewer</label><input id="ivw" {...bind('interviewer')} />
+          <button className="p" onClick={() => run(() => post('/interviews', { ...meeting, link: meeting.link.trim(), interviewer: meeting.interviewer.trim(), at: meeting.at ? new Date(meeting.at).toISOString() : '' }))}>Save interview</button>
+          <p className="hint">Then use Interviews → WhatsApp to send the time and link, or Calendar to create the Google Meet invite.</p>
         </details>
+      </section>
+      <section>
+        <h4>Saved keywords</h4>
+        <div className="kw">
+          {(c.keywords || []).map((w) => <span key={w} className="chip">{w}<button title="Remove" onClick={() => keyword(c.id, undefined, w)}>×</button></span>)}
+          <input placeholder="+ keyword" value={word} onChange={(e) => setWord(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && word.trim()) { keyword(c.id, word.trim()); setWord(''); } }} />
+        </div>
+        <p className="hint">{c.resume ? 'Select text in the resume to add one, or type it here.' : 'Type a keyword and press Enter.'}</p>
+      </section>
+      {(c.verdict || verified || c.evidence?.length > 0) && (
+        <section>
+          <h4>Verification</h4>
+          {c.verdictNote && <p>{c.verdictNote}</p>}
+          {verified && <p className="hint" style={{ whiteSpace: 'pre-wrap' }}>{verified}</p>}
+          {c.evidence?.length > 0 && <div className="contact">{c.evidence.map((e, i) => (e.url ? <a key={i} href={e.url} target="_blank" rel="noopener noreferrer">{e.label} ↗</a> : <span key={i}>{e.label}</span>))}</div>}
+        </section>
       )}
-
-      <Schedule c={c} reload={reload} />
-
-      <h4>Notes</h4>
-      {(c.notes || []).map((n) => <p key={n.ts}>{n.text}<br /><span className="hint">{n.by} · {when(n.ts)}</span></p>)}
-      <div className="row">
-        <input aria-label="New note" placeholder="What you learned: pay, notice, city…" value={note} onChange={(e) => setNote(e.target.value)} />
-        <button onClick={() => run(async () => { await api('POST', base + '/note', { text: note }); setNote(''); })}>Save note</button>
-      </div>
-
-      <h4>Contact details</h4>
-      <div className="row">
-        <input aria-label="Phone" placeholder="Phone" value={contact.phone} onChange={(e) => setContact({ ...contact, phone: e.target.value })} />
-        <input aria-label="Email" placeholder="Email" value={contact.email} onChange={(e) => setContact({ ...contact, email: e.target.value })} />
-        <button onClick={() => run(() => api('PUT', base + '/contact', contact))}>Save contact</button>
-      </div>
-
-      <details className="faq">
-        <summary>History</summary>
-        {(c.history || []).slice().reverse().map((h, i) => <p key={i} className="hint">{when(h.ts)}: {h.event}</p>)}
+      <section><h4>Why this score</h4><div className="chips">{reasons.map((r) => <span key={r} className="chip ro">{r}</span>)}</div></section>
+      {c.assignment && (
+        <section>
+          <h4>Assignment {c.assignment.autoScore != null && <span className="pill">keyword check {c.assignment.autoScore}%</span>}</h4>
+          {c.assignment.answers
+            ? c.assignment.questions.map((q, i) => <p key={q.id}><b>{q.q}</b><br />{c.assignment.answers[i]?.a}</p>)
+            : <p className="hint">Sent, waiting for answers.</p>}
+        </section>
+      )}
+      <details open={c.notes.length > 0}>
+        <summary>Notes ({c.notes.length})</summary>
+        {c.notes.map((n, i) => <p key={i} className="hint">{new Date(n.ts).toLocaleDateString()} · {n.by}: {n.text}</p>)}
+        <textarea placeholder="Add a note" value={note} onChange={(e) => setNote(e.target.value)} />
+        <button onClick={() => note.trim() && run(async () => { await post('/note', { text: note }); setNote(''); })}>Save note</button>
       </details>
-
+      {c.intro && (
+        <section className="intro-box">
+          <h4>Intro message</h4>
+          <div className="row">
+            <label className="hint n" htmlFor="gn">Greet as</label>
+            <input id="gn" value={greet} title="For names written surname first, type the first name here" onChange={(e) => setGreet(e.target.value)} onBlur={() => greet !== greeted && run(() => post('/greeting', { firstName: greet }))} />
+          </div>
+          <div className="row">
+            <IntroButton c={c} roleTitle={role.title} reload={reload} />
+            {c.introSentAt && <span className="hint">sent {new Date(c.introSentAt).toLocaleDateString()} on {c.introChannel === 'email' ? 'email' : 'WhatsApp'}</span>}
+          </div>
+          <details><summary className="hint">Preview</summary><pre className="intro-pre">{c.intro}</pre></details>
+        </section>
+      )}
+      <details open={ask ? true : undefined}>
+        <summary>Send a message</summary>
+        <textarea autoFocus={ask} placeholder="Message to the candidate" value={message} onChange={(e) => setMessage(e.target.value)} />
+        <div className="row msgbtns">
+          <button className="n p" disabled={!c.waNumber} title={c.waNumber ? '' : 'No valid phone number'} onClick={own('whatsapp')}>WhatsApp</button>
+          <button className="n" disabled={!c.email} title={c.email ? '' : 'No email'} onClick={own('email')}>Email</button>
+          {provider && <button className="n" onClick={() => run(() => post('/message', { text: message.trim(), channels: ['email', 'whatsapp'] }))}>Send automatically</button>}
+        </div>
+        <p className="hint">{provider ? 'WhatsApp and Email open your own apps; Send automatically uses the connected provider.' : 'These buttons open your own WhatsApp or email with the message filled in. Press send there. Each one is logged here.'}{c.outreachOk ? '' : ' Approve outreach first.'}</p>
+      </details>
+      <details>
+        <summary>History ({c.history.length})</summary>
+        {c.history.slice().reverse().map((h, i) => <div key={i} className="hint">{new Date(h.ts).toLocaleString()} · {h.event}</div>)}
+      </details>
       <p className="err" role="alert">{error}</p>
-      <div className="row">
-        <a href={c.selfLink} target="_blank" rel="noopener noreferrer">Open the candidate's own page</a>
-        <span className="grow" />
-        <button className="d" onClick={() => window.confirm(`Delete ${c.name} and their resume? This cannot be undone.`) && run(() => api('DELETE', base))}>Delete candidate</button>
-      </div>
-    </div>
+      <p><button className="d n" onClick={() => window.confirm(`Delete ${c.name} and their messages?`) && run(async () => { await api('DELETE', '/candidates/' + c.id); closeTab(c.id); })}>Delete candidate</button></p>
+    </>
   );
 }

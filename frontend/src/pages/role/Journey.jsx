@@ -10,8 +10,8 @@ export default function Journey({ role, reload }) {
   const [message, setMessage] = useState({ text: '', ok: false });
 
   const set = (i, fields) => setStages((old) => old.map((s, n) => (n === i ? { ...s, ...fields } : s)));
-  const setText = (i, fields) => set(i, { message: { channels: ['email'], template: '', ...stages[i].message, ...fields } });
-  const swap = (i, j) => setStages((old) => { const next = [...old]; [next[i], next[j]] = [next[j], next[i]]; return next; });
+  const setText = (i, fields) => set(i, { message: { channels: [], template: '', ...stages[i].message, ...fields } });
+  const up = (i) => setStages((old) => { const next = [...old]; [next[i - 1], next[i]] = [next[i], next[i - 1]]; return next; });
   const save = async () => {
     try {
       const updated = await api('PUT', '/roles/' + role.id, { journey: stages.map(({ key, ...s }) => s) });
@@ -23,36 +23,37 @@ export default function Journey({ role, reload }) {
 
   return (
     <>
-      <p className="hint">The stages a candidate moves through. A message is recorded when someone enters a stage. "Auto-advance score" moves strong applicants there as soon as they apply. Words in {'{{ }}'} are filled in: name, role, company, link, stage.</p>
-      {stages.map((s, i) => (
-        <div key={s.key} className="card stage-card">
-          <div className="row">
-            <input aria-label="Stage name" value={s.name} onChange={(e) => set(i, { name: e.target.value })} />
-            <select aria-label="Stage type" value={i === 0 ? 'start' : s.type} disabled={i === 0} onChange={(e) => set(i, { type: e.target.value })}>
-              {TYPES.map((t) => <option key={t}>{t}</option>)}
-            </select>
-            <input aria-label="Auto-advance score" placeholder="auto-advance score" type="number" min="1" max="100" value={s.autoAdvanceMin || ''} onChange={(e) => set(i, { autoAdvanceMin: e.target.value })} />
-            <button aria-label="Move up" disabled={i === 0} onClick={() => swap(i, i - 1)}>↑</button>
-            <button aria-label="Move down" disabled={i === stages.length - 1} onClick={() => swap(i, i + 1)}>↓</button>
-            <button className="d" disabled={stages.length <= 2} onClick={() => setStages((old) => old.filter((_, n) => n !== i))}>Remove</button>
+      <div className="row" style={{ marginBottom: 16, alignItems: 'flex-start' }}>
+        <p className="page-intro" style={{ margin: 0 }}>Define your hiring journey. "assignment" stages send the form-based assignment link. "auto-advance score": applicants scoring at or above it skip ahead to that stage. Messages only go to candidates who consented or whom you approved.</p>
+        <button className="n" onClick={() => setStages((old) => [...old, ...withKeys([{ name: 'New stage', type: 'stage' }])])}>+ Add stage</button>
+      </div>
+      <div className="timeline">
+        {stages.map((s, i) => (
+          <div key={s.key} className="card stage-card">
+            <div className="row">
+              <input data-k="name" aria-label="Stage name" value={s.name} onChange={(e) => set(i, { name: e.target.value })} />
+              <select aria-label="Stage type" value={s.type} onChange={(e) => set(i, { type: e.target.value })}>{TYPES.map((t) => <option key={t}>{t}</option>)}</select>
+              <input className="n" style={{ width: 180 }} placeholder="auto-advance score" aria-label="Auto-advance score" value={s.autoAdvanceMin || ''} onChange={(e) => set(i, { autoAdvanceMin: e.target.value })} />
+              <button className="n" title="Move up" onClick={() => i > 0 && up(i)}>↑</button>
+              <button className="n d" title="Remove stage" onClick={() => stages.length > 2 && setStages((old) => old.filter((_, n) => n !== i))}>✕</button>
+            </div>
+            <label htmlFor={'msg' + s.key}>Message sent when a candidate enters this stage (vars: {'{{name}} {{role}} {{company}} {{link}} {{stage}}'})</label>
+            <textarea id={'msg' + s.key} value={s.message?.template || ''} onChange={(e) => setText(i, { template: e.target.value })} />
+            <div className="row" style={{ justifyContent: 'flex-start', marginTop: 8 }}>
+              {[['email', 'Email'], ['whatsapp', 'WhatsApp']].map(([channel, label]) => (
+                <label key={channel} className="check n" style={{ margin: 0 }}>
+                  <input type="checkbox" checked={!!s.message?.channels?.includes(channel)} onChange={(e) => {
+                    const others = (s.message?.channels || []).filter((x) => x !== channel);
+                    setText(i, { channels: e.target.checked ? [...others, channel] : others });
+                  }} /> {label}
+                </label>
+              ))}
+            </div>
           </div>
-          <label htmlFor={'msg' + s.key}>Message sent when a candidate enters this stage</label>
-          <textarea id={'msg' + s.key} rows={3} value={s.message?.template || ''} onChange={(e) => setText(i, { template: e.target.value })} />
-          <div className="row">
-            {[['email', 'Email'], ['whatsapp', 'WhatsApp']].map(([channel, label]) => (
-              <label key={channel} className="check">
-                <input type="checkbox" checked={!!s.message?.channels?.includes(channel)} onChange={(e) => {
-                  const others = (s.message?.channels || []).filter((x) => x !== channel);
-                  setText(i, { channels: e.target.checked ? [...others, channel] : others });
-                }} /> {label}
-              </label>
-            ))}
-          </div>
-        </div>
-      ))}
+        ))}
+      </div>
       <div className="sticky-bar">
         <p className={message.ok ? 'ok' : 'err'} role="alert">{message.text}</p>
-        <button onClick={() => setStages((old) => [...old, ...withKeys([{ name: 'New stage', type: 'stage' }])])}>+ Add stage</button>
         <button className="p" onClick={save}>Save journey</button>
       </div>
     </>

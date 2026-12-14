@@ -9,6 +9,8 @@ from sqlalchemy import select
 
 from .company import save_settings, settings_of
 from .vault import unseal
+from .times import IST, in_ist, parse_time
+from .candidates import for_company
 from .core import new_id, now
 from .db import Candidate, Company, CompanySettings, Question, Role, Task
 from .deps import ApiError, BASE_URL, database, public_name, signed_in
@@ -16,32 +18,12 @@ from .journey import change, first_name, wa_number
 from .models import Body
 
 router = APIRouter()
-IST = timezone(timedelta(hours=5, minutes=30))
 STATUSES = ("scheduled", "tbd", "done", "no-show", "cancelled", "rescheduled")
 TASK_TYPES = ("portal", "review", "prep", "interview-prep", "client", "followup", "sourcing", "other")
-MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
-
-
-def parse_time(value) -> datetime | None:
-    if not value:
-        return None
-    try:
-        when = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
-    except ValueError:
-        return None
-    return when if when.tzinfo else when.replace(tzinfo=timezone.utc)
 
 
 def iso(when: datetime) -> str:
     return when.astimezone(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
-
-
-def in_ist(value) -> str:
-    when = parse_time(value)
-    if not when:
-        return "time to be confirmed"
-    d = when.astimezone(IST)
-    return f"{d.day} {MONTHS[d.month - 1]}, {(d.hour + 11) % 12 + 1}:{d.minute:02d} {'AM' if d.hour < 12 else 'PM'} IST"
 
 
 def ist_day(value) -> str:
@@ -116,31 +98,31 @@ def one_interview(row, interview_id: str) -> dict:
 
 @router.post("/api/candidates/{candidate_id}/interviews", status_code=201, tags=["Interviews"])
 def add_interview(candidate_id: str, body: dict, co: Company = Depends(signed_in), db=Depends(database)):
-    row, _ = own(db, co, candidate_id)
+    row, role = own(db, co, candidate_id)
     iv = {"id": new_id("i_"), **clean_interview(body, {}), "createdAt": now(), "by": co.email}
     change(row, f"Interview {iv['status']}: {in_ist(iv['at'])} ({iv['mode']})", interviews=[*row.data.get("interviews", []), iv])
     db.commit()
-    return {"interview": iv}
+    return {**for_company(row, role, co), "interview": iv}
 
 
 @router.put("/api/candidates/{candidate_id}/interviews/{interview_id}", tags=["Interviews"])
 def update_interview(candidate_id: str, interview_id: str, body: dict, co: Company = Depends(signed_in), db=Depends(database)):
-    row, _ = own(db, co, candidate_id)
+    row, role = own(db, co, candidate_id)
     old = one_interview(row, interview_id)
     iv = {**old, **clean_interview(body, old), "updatedAt": now()}
     change(row, f"Interview updated: {iv['status']}" + (f", rated {iv['rating']}/5" if iv["rating"] else ""),
            interviews=[iv if x["id"] == interview_id else x for x in row.data["interviews"]])
     db.commit()
-    return {"interview": iv}
+    return {**for_company(row, role, co), "interview": iv}
 
 
 @router.delete("/api/candidates/{candidate_id}/interviews/{interview_id}", tags=["Interviews"])
 def delete_interview(candidate_id: str, interview_id: str, co: Company = Depends(signed_in), db=Depends(database)):
-    row, _ = own(db, co, candidate_id)
+    row, role = own(db, co, candidate_id)
     one_interview(row, interview_id)
     change(row, interviews=[x for x in row.data["interviews"] if x["id"] != interview_id])
     db.commit()
-    return {"ok": True}
+    return for_company(row, role, co)
 
 
 @router.get("/api/candidates/{candidate_id}/interviews/{interview_id}/message", tags=["Interviews"])
@@ -162,7 +144,8 @@ def interviews(days: int = 14, co: Company = Depends(signed_in), db=Depends(data
             if when and (when < start or when > end) and iv.get("status") != "tbd":
                 continue
             rows.append({**iv, "when": in_ist(iv.get("at")), "gcal": google_link(role, c, iv), "message": interview_message(role, c, iv, co),
-                         "candidate": {"id": person.id, "name": c.get("name"), "phone": c.get("phone"), "waNumber": wa_number(c.get("phone")), "email": c.get("email")},
+                         "candidate": {"id": person.id, "name": c.get("name"), "phone": c.get("phone"), "waNumber": wa_number(c.get("phone")), "email": c.get("email"), "score": c.get("score"),
+                                       "selfLink": f"{BASE_URL}/c/{c.get('token', '')}", "hasResume": bool(c.get("resume") or c.get("resumeUrl"))},
                          "role": {"id": role.id, "title": role.title}})
     return sorted(rows, key=lambda r: r.get("at") or "9999")
 
@@ -198,7 +181,7 @@ def calendar_items(db, co: Company, start: datetime, end: datetime, role_id: str
                 continue
             items.append({"kind": "interview", "id": iv["id"], "candidateId": person.id, "at": iv.get("at", ""), "minutes": 45,
                           "title": f"Interview: {person.data.get('name')}", "roleId": person.role_id, "role": roles[person.role_id].title,
-                          "mode": iv.get("mode"), "link": iv.get("link", ""), "status": iv.get("status")})
+                          "mode": iv.get("mode"), "link": iv.get("link", ""), "status": iv.get("status"), "rating": iv.get("rating")})
     tasks = [t.data for t in db.scalars(select(Task).where(Task.company_id == co.id))]
     for t in tasks:
         if (role_id and t.get("roleId") != role_id) or (t.get("at") and not inside(t["at"])):

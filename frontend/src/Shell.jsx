@@ -1,7 +1,6 @@
 import { Icon } from './ui.jsx';
 
-// Only screens that exist in the new app are listed.
-const NAV = [['roles', 'Roles'], ['calendar', 'Calendar'], ['interviews', 'Interviews'], ['settings', 'Messaging settings'], ['account', 'Account']];
+const NAV = [['roles', 'Roles'], ['calendar', 'Calendar'], ['interviews', 'Interviews'], ['settings', 'Messaging settings'], ['account', 'Account'], ['pricing', 'Pricing']];
 
 export default function Shell({ me, view, go, signOut }) {
   const { company, usage } = me;
@@ -12,17 +11,17 @@ export default function Shell({ me, view, go, signOut }) {
       <a className="brand" href="/"><img src="/logo.svg" alt="" /><span>Hirewith<small>by Whhoohh</small></span></a>
       <nav aria-label="Workspace">
         {NAV.map(([key, label]) => (
-          <a key={key} href="/" className={current === key ? 'on' : ''} onClick={(e) => { e.preventDefault(); go(key); }}>
+          <a key={key} href={key === 'pricing' ? '/pricing' : '/'} className={current === key ? 'on' : ''} onClick={(e) => { if (key === 'pricing') return; e.preventDefault(); go(key); }}>
             <Icon name={key} />{label}
             {key === 'roles' && <span className="count">{usage.used.roles}</span>}
           </a>
         ))}
       </nav>
-      <div className="plan-box">
+      <a className="plan-box" href="/pricing">
         <b>{usage.planName} plan</b>
         <div className="meter"><span style={{ width: filled + '%' }} /></div>
         <small>{usage.used.roles}/{usage.limits.roles} roles · {usage.used.candidates}/{usage.limits.candidates} candidates{usage.hiresThisMonth > 0 && ` · hires this month ${usage.hiresThisMonth}`}</small>
-      </div>
+      </a>
       <div className="side-user">
         <span className="avatar">{company.name.slice(0, 3)}</span>
         <span id="who">{company.name}</span>

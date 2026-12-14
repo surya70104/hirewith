@@ -3,6 +3,7 @@ import mimetypes
 import os
 import re
 import secrets
+from datetime import datetime, timedelta, timezone
 
 from fastapi import Depends, FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError
@@ -10,11 +11,13 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import delete, select
 
-from . import admin, applicants, candidates, messaging, scheduling, sharing, sourcing
+from . import admin, applicants, candidates, extras, messaging, scheduling, sharing, sourcing
+from .company import settings_of
 from .core import (DEFAULT_INTRO, DEFAULT_JOURNEY, FORM_KEYS, PLANS, check_password, hash_password, new_id, now,
                    slugify, suggest_intro_details, token_hash)
-from .db import BACKEND, Activity, Candidate, Company, Invite, LoginSession, Question, Role, RoleSourcing, Run, engine
+from .db import BACKEND, Activity, Candidate, Company, Invite, LoginSession, Message, Question, Role, RoleSourcing, RoleTemplate, Run, engine
 from .models import Body
+from .scheduling import iso
 from .deps import (ApiError, BASE_URL, COOKIE, LOCAL, client, database, plan_of, public_company, signed_in, start_session,
                    throttle, usage)
 
@@ -118,6 +121,9 @@ class RoleBody(Body):
     status: str | None = None
     form: dict | None = None
     journey: list | None = None
+    sources: list | None = None
+    agent: dict | None = None
+    template: str = ""
 
 
 @app.post("/api/register", tags=["Accounts"])
@@ -175,7 +181,8 @@ def logout(request: Request, response: Response, db=Depends(database)):
 
 @app.get("/api/me", tags=["Accounts"])
 def me(co: Company = Depends(signed_in), db=Depends(database)):
-    return {"company": public_company(co), "base": BASE_URL, "usage": usage(db, co)}
+    return {"company": messaging.company_json(co, settings_of(db, co.id)), "base": BASE_URL, "usage": usage(db, co),
+            "dailyCap": sourcing.daily_cap(db, co), "sentToday": sourcing.sent_today(db, co)}
 
 
 @app.post("/api/password", tags=["Accounts"])
@@ -197,6 +204,11 @@ def change_password(body: PasswordChange, request: Request, co: Company = Depend
 def role_json(role: Role) -> dict:
     return {"id": role.id, "slug": role.slug, "title": role.title, "status": role.status, "createdAt": role.created_at,
             "form": role.form, "journey": role.journey}
+
+
+def full_role(db, role: Role) -> dict:
+    """A role with its sourcing settings; feed and GitHub keys are never sent back."""
+    return {**role_json(role), **sourcing.hidden(sourcing.sourcing_of(db, role.id))}
 
 
 def own_role(db, co: Company, role_id: str) -> Role:
@@ -224,32 +236,45 @@ def list_roles(co: Company = Depends(signed_in), db=Depends(database)):
     for role in db.scalars(select(Role).where(Role.company_id == co.id).order_by(Role.created_at)):
         people = [c.data for c in db.scalars(select(Candidate).where(Candidate.role_id == role.id))]
         applied = [c for c in people if not c.get("sourced")]
-        result.append({**role_json(role), "stats": {
+        day_ago, stale = iso(datetime.now(timezone.utc) - timedelta(days=1)), iso(datetime.now(timezone.utc) - timedelta(days=3))
+        first = role.journey[0]["id"] if role.journey else ""
+        result.append({**full_role(db, role), "counts": len(people), "stats": {
             "applications": len(applied), "sourced": len(people) - len(applied),
-            "fits": sum(c.get("verdict") == "fit" for c in people)}})
+            "newToday": sum(c.get("createdAt", "") > day_ago for c in applied),
+            "waiting": sum(c.get("stageId") == first and c.get("createdAt", "") < stale for c in applied),
+            "fits": sum(c.get("verdict") == "fit" for c in people),
+            "needsApproval": sum(bool(c.get("sourced")) and not c.get("outreachOk") for c in people)}})
     return result
 
 
 @app.post("/api/roles", status_code=201, tags=["Roles"])
 def create_role(body: RoleBody, co: Company = Depends(signed_in), db=Depends(database)):
-    title = (body.title or "").strip()
+    title, sent = (body.title or "").strip(), body.form or {}
+    if body.template:
+        template = db.get(RoleTemplate, body.template)
+        if not template or template.company_id != co.id:
+            raise ApiError(404, "template not found")
+        title = title or template.data["title"]
+        sent = {**template.data["form"], **{k: v for k, v in sent.items() if str(v or "").strip()}}
     if not title:
         raise ApiError(400, "title required")
     check_room(db, co)
-    sent = body.form or {}
     form = with_intro({k: str(sent.get(k) or "")[:4000] for k in FORM_KEYS})
     role = Role(id=new_id("r_"), company_id=co.id, slug=slugify(title), title=title[:120], status="open",
                 created_at=now(), form=form, journey=DEFAULT_JOURNEY)
     db.add(role)
     db.commit()
-    return role_json(role)
+    return full_role(db, role)
 
 
 @app.get("/api/roles/{role_id}", tags=["Roles"])
 def get_role(role_id: str, co: Company = Depends(signed_in), db=Depends(database)):
     role = own_role(db, co, role_id)
+    if not role.form.get("introDetails") or not role.form.get("introTemplate"):
+        role.form = with_intro(dict(role.form))
+        db.commit()
     people = [candidates.for_company(c, role, co) for c in db.scalars(select(Candidate).where(Candidate.role_id == role.id))]
-    return {"role": role_json(role), "candidates": sorted(people, key=lambda c: c.get("score", 0), reverse=True),
+    return {"role": full_role(db, role), "candidates": sorted(people, key=lambda c: c.get("score", 0), reverse=True),
             "applyUrl": f"{BASE_URL}/apply/{role.slug}", "activity": sharing.activity_of(db, role)}
 
 
@@ -293,10 +318,12 @@ def update_role(role_id: str, body: RoleBody, co: Company = Depends(signed_in), 
         if status == "open" and role.status != "open":
             check_room(db, co)
         role.status = status
+    if body.sources is not None or body.agent is not None:
+        sourcing.save_sourcing(db, role, sourcing.Sourcing(sources=body.sources, agent=body.agent))
     for row in db.scalars(select(Candidate).where(Candidate.role_id == role.id)):
         candidates.rescore(role, row)  # changing the requirements rescores everyone
     db.commit()
-    return role_json(role)
+    return full_role(db, role)
 
 
 @app.delete("/api/roles/{role_id}", tags=["Roles"])
@@ -319,6 +346,7 @@ app.include_router(messaging.router)
 app.include_router(scheduling.router)
 app.include_router(sourcing.router)
 app.include_router(admin.router)
+app.include_router(extras.router)
 # Windows may not know these; browsers refuse module scripts served as plain text
 mimetypes.add_type("text/javascript", ".js")
 mimetypes.add_type("text/javascript", ".mjs")

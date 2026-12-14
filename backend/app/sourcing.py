@@ -19,12 +19,12 @@ import httpx
 from fastapi import APIRouter, Depends, Request
 from sqlalchemy import delete, select
 
-from .candidates import rescore
+from .candidates import for_company, rescore
 from .company import save_settings, settings_of
 from .core import new_id, now, split_list
-from .db import ApiKey, Candidate, Company, Message, RoleSourcing, Role, Run, Session
+from .db import Activity, ApiKey, Candidate, Company, Message, RoleSourcing, Role, Run, Session
 from .deps import ApiError, COOKIE, database, plan_of, public_name, signed_in
-from .journey import change, first_name, move, record_message
+from .journey import change, draft_outreach, first_name, move, record_message
 from .models import Body
 from .scoring import hard_requirements, score_candidate
 from .vault import seal, unseal
@@ -56,21 +56,11 @@ def need_copilot(co: Company) -> None:
         raise ApiError(402, "The sourcing copilot needs a paid plan (Growth or Pay per hire). See /pricing.", upgrade=True)
 
 
-def draft_outreach(role: Role, c: dict, co: Company) -> str:
-    """A first note to a sourced profile, using only facts present in the profile."""
-    first = (c.get("name") or "").split(" ")[0] or "there"
-    hit = score_candidate(role.form, c)["matched"][:3]
-    why = f"Your background in {', '.join(hit)} stood out." if hit else "Your profile caught my eye."
-    form = role.form
-    if form.get("publicName"):
-        on = form["publicName"]
-    elif form.get("onBehalfOf") and form["onBehalfOf"].lower() != co.name.lower():
-        on = f"{co.name}, for {form['onBehalfOf']}"
-    else:
-        on = co.name
-    places = split_list(form.get("locations"))
-    return (f"Hi {first}, I'm hiring a {role.title} at {on}{f' ({places[0]})' if places else ''}. {why} "
-            "Would you be open to a quick chat? If not interested, just say so and I won't follow up.")[:600]
+def log_activity(db, co: Company, role: Role, kind: str, portal: str, title: str, detail: str = "", url: str = "", captured: int = 0) -> None:
+    entry, ts = new_id("a_"), now()
+    db.add(Activity(id=entry, company_id=co.id, role_id=role.id, ts=ts, data={
+        "id": entry, "companyId": co.id, "roleId": role.id, "ts": ts, "kind": kind, "portal": portal, "title": title[:160],
+        "detail": detail[:2000], "url": url, "viewed": 0, "captured": captured}))
 
 
 def linkedin_url(c: dict) -> str:
@@ -100,7 +90,7 @@ def add_candidate(db, co: Company, role: Role, raw: dict, source: str, **extra) 
         "email": email, "phone": text("phone", 30), "notice": text("notice", 40), "title": text("title", 200), "headline": text("headline"),
         "location": text("location", 200), "years": years, "evidence": evidence, "skills": split_list(raw.get("skills"))[:100],
         "text": text("text", 20000), "profileUrl": profile if profile.startswith(("https://", "http://")) else "", "externalId": external,
-        "verdict": "", "source": source[:60], "stageId": role.journey[0]["id"], "createdAt": now(), "notes": [],
+        "verdict": "", "source": source[:60], "stageId": role.journey[0]["id"], "createdAt": now(), "notes": [], "assignment": None, "verdictNote": "",
         "history": [{"ts": now(), "event": "Added from " + source[:60]}], "outreachOk": False, **{k: v for k, v in extra.items() if v is not None},
     }
     data["draft"] = draft_outreach(role, data, co)
@@ -170,8 +160,13 @@ def import_linkedin(role_id: str, body: Applicants, co: Company = Depends(signed
             skipped.append(person["name"])
             continue
         change(row, "Applied on the LinkedIn job post")
-        move(db, co, role, row, role.journey[0]["id"])
+        move(db, co, role, row, role.journey[0]["id"], "system")
+        ahead = next((s for s in role.journey if s.get("autoAdvanceMin") and row.data["score"] >= s["autoAdvanceMin"]), None)
+        if ahead:
+            move(db, co, role, row, ahead["id"], f"auto (score {row.data['score']})")
         added.append({"id": row.id, "name": row.data["name"], "score": row.data["score"]})
+    if added:
+        log_activity(db, co, role, "capture", "linkedin", f"Imported {len(added)} LinkedIn applicant(s)", captured=len(added))
     db.commit()
     return {"added": added, "duplicates": skipped}
 
@@ -194,10 +189,10 @@ def capture(role_id: str, body: Captured, co: Company = Depends(signed_in), db=D
 
 @router.post("/api/candidates/{candidate_id}/approve-outreach", tags=["Sourcing"])
 def approve(candidate_id: str, co: Company = Depends(signed_in), db=Depends(database)):
-    row, _ = own(db, co, candidate_id)
+    row, role = own(db, co, candidate_id)
     change(row, "Outreach approved by " + co.email, outreachOk=True)
     db.commit()
-    return {"ok": True}
+    return for_company(row, role, co)
 
 
 def daily_cap(db, co: Company) -> int:
@@ -227,7 +222,7 @@ class Sent(Body):
 
 @router.post("/api/candidates/{candidate_id}/outreach-sent", tags=["Sourcing"])
 def outreach_sent(candidate_id: str, body: Sent, co: Company = Depends(signed_in), db=Depends(database)):
-    row, _ = own(db, co, candidate_id)
+    row, role = own(db, co, candidate_id)
     need_copilot(co)
     if not row.data.get("outreachOk"):
         raise ApiError(403, "approve outreach first")
@@ -238,7 +233,7 @@ def outreach_sent(candidate_id: str, body: Sent, co: Company = Depends(signed_in
                    (body.text or row.data.get("draft") or "")[:2000], "sent", "sent by user inside the portal")
     change(row, "Outreach sent on " + channel, outreachSent=True)
     db.commit()
-    return {"ok": True}
+    return for_company(row, role, co)
 
 
 class Cap(Body):
@@ -276,7 +271,10 @@ def searches(role: Role) -> list[dict]:
     out.append({"portal": "google", "label": "Google X-ray of LinkedIn profiles", "url": "https://www.google.com/search?q=" + quote(f'site:linkedin.com/in {either} "{skill}"{where}', safe="")})
     out += [{"portal": "naukri", "label": "Naukri (recruiter login: Resdex)", "url": "https://resdex.naukri.com/"},
             {"portal": "foundit", "label": "foundit (recruiter login)", "url": "https://recruiter.foundit.in/"},
-            {"portal": "indeed", "label": "Indeed (employer login)", "url": "https://in.indeed.com/employers"}]
+            {"portal": "indeed", "label": "Indeed (employer login)", "url": "https://employers.indeed.com/"}]
+    most = str(form.get("maxYears") or "").strip()
+    above = f", and heads, VPs and directors (this role is up to {most} years)" if most.isdigit() and int(most) else ""
+    out.append({"portal": "tip", "label": f'Screen on the current title only (headline before the first "|"); skip people based abroad{above}. Message people already in your network before sending new requests.', "url": ""})
     return out
 
 
@@ -316,6 +314,12 @@ def get_sourcing(role_id: str, co: Company = Depends(signed_in), db=Depends(data
 @router.put("/api/roles/{role_id}/sourcing", tags=["Sourcing"])
 def set_sourcing(role_id: str, body: Sourcing, co: Company = Depends(signed_in), db=Depends(database)):
     role = own_role(db, co, role_id)
+    data = save_sourcing(db, role, body)
+    db.commit()
+    return hidden(data)
+
+
+def save_sourcing(db, role: Role, body: Sourcing) -> dict:
     data = sourcing_of(db, role.id)
     if body.sources is not None:
         before = {(s["type"], s.get("name", "")): s for s in data["sources"]}
@@ -345,8 +349,8 @@ def set_sourcing(role_id: str, body: Sourcing, co: Company = Depends(signed_in),
         row.data = stored
     else:
         db.add(RoleSourcing(role_id=role.id, data=stored))
-    db.commit()
-    return hidden(data)
+        db.flush()
+    return data
 
 
 def public_address(url: str) -> bool:
@@ -438,6 +442,12 @@ def run_agent(company_id: str, role_id: str, run_id: str) -> None:
         finally:
             cancelled.discard(run_id)
             active.discard(run_id)
+
+
+@router.get("/api/roles/{role_id}/runs", tags=["Sourcing"])
+def role_runs(role_id: str, co: Company = Depends(signed_in), db=Depends(database)):
+    role = own_role(db, co, role_id)
+    return [r.data for r in db.scalars(select(Run).where(Run.role_id == role.id).order_by(Run.ts.desc()).limit(5))]
 
 
 @router.post("/api/roles/{role_id}/agent", status_code=202, tags=["Sourcing"])
@@ -544,7 +554,7 @@ def plan(db, co: Company) -> dict:
             "waitingInvite": len(invite)}
 
 
-def event(db, co: Company, role: Role, row: Candidate, name: str, already: bool, text: str) -> None:
+def event(db, co: Company, role: Role, row: Candidate, name: str, already: bool, text: str, by: str = "") -> None:
     """One change of state. Sending (invited, greeted) is checked against the hours and the limits."""
     limits, used = limits_of(db, co), usage_of(db, co)
     current = (row.data.get("li") or {}).get("state", "none")
@@ -584,7 +594,7 @@ def event(db, co: Company, role: Role, row: Candidate, name: str, already: bool,
         fields.update(outreachSent=True, outreachOk=True)
     if name == "replied" and text:
         fields["notes"] = [*row.data.get("notes", []), {"ts": now(), "by": "LinkedIn reply", "text": text[:2000]}]
-    change(row, "LinkedIn: " + name, **fields)
+    change(row, "LinkedIn: " + name + (f" ({by})" if by else ""), **fields)
 
 
 class LinkedInEvent(Body):
@@ -592,6 +602,7 @@ class LinkedInEvent(Body):
     already: bool = False
     text: str = ""
     greeting: str | None = None
+    by: str = ""
 
 
 class Limits(Body):
@@ -627,8 +638,11 @@ def linkedin_event(candidate_id: str, body: LinkedInEvent, co: Company = Depends
     row, role = own(db, co, candidate_id)
     if body.greeting is not None and not body.event:
         change(row, li={**(row.data.get("li") or {"state": "none"}), "greeting": body.greeting[:2000]})
+        db.commit()
+        return {"li": row.data["li"]}
     else:
-        event(db, co, role, row, body.event, body.already, body.text)
+        event(db, co, role, row, body.event, body.already, body.text, body.by[:40])
+        log_activity(db, co, role, "linkedin", "linkedin", f"{row.data.get('name')}: {body.event}", body.by[:80], linkedin_url(row.data))
     db.commit()
     return {"li": row.data.get("li"), "usage": usage_of(db, co)}
 

@@ -64,5 +64,5 @@ cd backend
 
 Run it with `DATABASE_URL` and `HIRING_SECRET_KEY` set as in step 3. Restore only into an empty database with `backup.py load`.
 
-## Not moved by these steps
-Role templates, and the screens not yet rebuilt (compare candidates, resume review, summary cards, new and waiting badges). Decide whether you can do without them before switching.
+## Before switching
+Use the new app yourself for a few days with a copy of your data, and check the things that need real keys (Zoho, WhatsApp, LinkedIn).

@@ -62,7 +62,7 @@ def client(request: Request) -> str:
 
 
 def public_company(co: Company) -> dict:
-    return {"id": co.id, "name": co.name, "email": co.email}
+    return {"id": co.id, "name": co.name, "email": co.email, "settings": {}}
 
 
 def start_session(db, response: Response, co: Company) -> dict:

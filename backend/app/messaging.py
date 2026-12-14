@@ -149,13 +149,17 @@ class TestMail(Body):
     to: str = ""
 
 
-def reply_settings(s: dict) -> dict:
-    return {"settings": masked(s), "zohoReady": zoho_ready(s), "deskReady": desk_ready()}
+def company_json(co: Company, s: dict) -> dict:
+    return {"id": co.id, "name": co.name, "email": co.email, "settings": masked(s)}
+
+
+def reply_settings(co: Company, s: dict) -> dict:
+    return {"company": company_json(co, s), "settings": masked(s), "zohoReady": zoho_ready(s), "deskReady": desk_ready()}
 
 
 @router.get("/api/settings", tags=["Messaging"])
 def get_settings(co: Company = Depends(signed_in), db=Depends(database)):
-    return reply_settings(settings_of(db, co.id))
+    return reply_settings(co, settings_of(db, co.id))
 
 
 @router.put("/api/settings", tags=["Messaging"])
@@ -166,7 +170,7 @@ def put_settings(body: Keys, co: Company = Depends(signed_in), db=Depends(databa
             s[key] = value.strip()[:500]
     save_settings(db, co.id, s)
     db.commit()
-    return reply_settings(s)
+    return reply_settings(co, s)
 
 
 @router.post("/api/settings/zoho", tags=["Messaging"])
@@ -200,7 +204,7 @@ def connect_zoho(body: dict, co: Company = Depends(signed_in), db=Depends(databa
     _zoho_tokens[co.id] = (token["access_token"], time.time() + int(token.get("expires_in") or 3600))
     save_settings(db, co.id, s)
     db.commit()
-    return reply_settings(s)
+    return reply_settings(co, s)
 
 
 @router.delete("/api/settings/zoho", tags=["Messaging"])
@@ -209,7 +213,7 @@ def disconnect_zoho(co: Company = Depends(signed_in), db=Depends(database)):
     _zoho_tokens.pop(co.id, None)
     save_settings(db, co.id, s)
     db.commit()
-    return reply_settings(s)
+    return reply_settings(co, s)
 
 
 @router.post("/api/settings/zoho/test", tags=["Messaging"])

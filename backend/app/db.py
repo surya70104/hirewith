@@ -217,4 +217,13 @@ class InviteInfo(Base):
     code: Mapped[str] = mapped_column(String(80), primary_key=True)
     data: Mapped[dict] = mapped_column(JSON)
 
+class RoleTemplate(Base):
+    """A saved role form that new roles can start from."""
+
+    __tablename__ = "role_templates"
+    id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    company_id: Mapped[str] = mapped_column(String(40), index=True)
+    ts: Mapped[str] = mapped_column(String(30))
+    data: Mapped[dict] = mapped_column(JSON)
+
 Base.metadata.create_all(engine)

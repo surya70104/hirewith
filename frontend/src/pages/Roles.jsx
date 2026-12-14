@@ -28,22 +28,28 @@ export default function Roles({ go }) {
           ))}
         </div>
       </div>
-      {list.map((r) => (
-        <div key={r.id} className="card role-row" onClick={() => go('role', r.id)}>
-          <div className="role-main">
-            <h3>{r.title}</h3>
-            <div className="role-meta">
-              {r.form.locations && <span><Icon name="pin" />{r.form.locations}</span>}
-              {r.form.headcount && <span><Icon name="people" />{r.form.headcount} opening{r.form.headcount === '1' ? '' : 's'}</span>}
-              <span className={'pill ' + (r.status === 'open' ? 'active' : '')}>{r.status === 'open' ? 'Active' : 'Closed'}</span>
+      {list.map((r) => {
+        const s = r.stats || {};
+        return (
+          <div key={r.id} className="card role-row" onClick={() => go('role', r.id)}>
+            <div className="role-main">
+              <h3>{r.title}
+                {s.newToday > 0 && <span className="badge">{s.newToday} new</span>}
+                {s.waiting > 0 && <span className="badge warn" title="Applied more than 3 days ago and still in the first stage. Move them on or send a polite no.">{s.waiting} waiting 3+ days</span>}
+              </h3>
+              <div className="role-meta">
+                {r.form.locations && <span><Icon name="pin" />{r.form.locations}</span>}
+                {r.form.headcount && <span><Icon name="people" />{r.form.headcount} opening{r.form.headcount === '1' ? '' : 's'}</span>}
+                <span className={'pill ' + (r.status === 'open' ? 'active' : '')}>{r.status === 'open' ? 'Active' : 'Closed'}</span>
+              </div>
             </div>
+            <div className={'role-num ' + (s.applications ? 'hot' : '')}><b>{s.applications || 0}</b><span>Applied</span></div>
+            <div className="role-num"><b>{s.fits || 0}</b><span>Verified fit</span></div>
+            <div className="role-num"><b>{s.sourced || 0}</b><span>Sourced</span></div>
+            <button type="button">View candidates →</button>
           </div>
-          <div className={'role-num ' + (r.stats.applications ? 'hot' : '')}><b>{r.stats.applications}</b><span>Applied</span></div>
-          <div className="role-num"><b>{r.stats.fits}</b><span>Verified fit</span></div>
-          <div className="role-num"><b>{r.stats.sourced}</b><span>Sourced</span></div>
-          <button type="button">Open →</button>
-        </div>
-      ))}
+        );
+      })}
       {!list.length && roles.length > 0 && <div className="empty">No roles match.</div>}
       <button className="add-tile" onClick={() => go('role')}>+ {roles.length ? 'Add another role to start hiring candidates' : 'Create your first role from the hiring-manager form'}</button>
     </>

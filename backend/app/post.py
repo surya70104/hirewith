@@ -117,20 +117,39 @@ def share_kit(title: str, form: dict, journey: list, company_name: str, url: str
     return {"text": text, "url": url, "whatsapp": "https://wa.me/?text=" + quote(short, safe="-_.!~*'()")}
 
 
+SOURCES = ["linkedin", "naukri", "indeed", "iimjobs", "instahyre", "cutshort", "whatsapp", "referral", "campus"]
+
+
+def extras(form: dict, url: str, base: str) -> dict:
+    """One apply link per source, so every application shows where it came from, and where to post for free."""
+    places = split_list(form.get("locations"))
+    loc = places[0] if places else ""
+    colleges = ("College placement cells (IIIT-H, NIT Warangal, BITS Hyderabad, JNTU, Osmania): email the text above" if re.search("hyderabad", loc, re.I)
+                else f"College placement cells near {loc or 'the role'}: email the text above")
+    channels = [("Google Jobs", f"{base}/sitemap.xml"),
+                (f'LinkedIn (free job post + page post). Set "Receive applicants" to this external URL so they land here: {url}?src=linkedin. If you use Easy Apply instead, paste the applicant export in Import > LinkedIn applicants.', "https://www.linkedin.com/talent/post-a-job"),
+                ("Indeed (employer, free listing)", "https://employers.indeed.com/"), ("Naukri (free posting, limited)", "https://www.naukri.com/"),
+                ("Internshala (free postings, strong for 2023-26 graduates)", "https://internshala.com/"), ("Apna (free for employers, entry level)", "https://apna.co/"),
+                ("Cutshort (free base tier, tech roles)", "https://cutshort.io/"), ("Freshersworld (freshers)", "https://www.freshersworld.com/"), (colleges, "")]
+    out = [{"name": n, "link": link} for n, link in channels]
+    out[0] = {"name": "Google Jobs", "how": "Automatic: this role's page carries JobPosting markup. Submit the sitemap once in Google Search Console.", "link": out[0]["link"]}
+    return {"links": {s: f"{url}?src={s}" for s in SOURCES}, "channels": out}
+
+
 def jd_check(form: dict) -> dict:
     """The standard every job description is held to before it is promoted on job portals."""
     description = str(form.get("description") or "")
     graded = sum(1 for line in rubric_lines(form) if any(g.strip() for g in line.split(";")))
     items = [
-        ("Job description of at least 400 characters", len(description.strip()) >= 400, False),
-        ('Says who should apply (a "What you need" or "Who should apply" section)', bool(re.search(r"who should apply|what you need|what you must have|must have|you should have|requirements", description, re.I)), False),
-        ("Salary band shown (optional)", bool(re.search(r"[0-9]", str(form.get("salary") or ""))), True),
-        ("Location", bool(str(form.get("locations") or "").strip()), False),
-        ("Work mode (on-site, hybrid or remote)", bool(str(form.get("workMode") or "").strip()), False),
-        ("Must-have skills", bool(split_list(form.get("mustHave"))), False),
-        ("At least 3 knowledge questions on the apply page", len(knowledge_questions(form)) >= 3, False),
-        ("Answer rubric for at least 2 of the knowledge questions", graded >= 2, False),
+        ("length", "Job description of at least 400 characters", len(description.strip()) >= 400),
+        ("who", 'Says who should apply (a "What you need" or "Who should apply" section)', bool(re.search(r"who should apply|what you need|what you must have|must have|you should have|requirements", description, re.I))),
+        ("salary", "Salary band shown (optional; it usually brings more applicants)", bool(re.search(r"[0-9]", str(form.get("salary") or "")))),
+        ("location", "Location", bool(str(form.get("locations") or "").strip())),
+        ("mode", "Work mode (on-site, hybrid or remote)", bool(str(form.get("workMode") or "").strip())),
+        ("must", "Must-have skills", bool(split_list(form.get("mustHave")))),
+        ("questions", "At least 3 knowledge questions on the apply page", len(knowledge_questions(form)) >= 3),
+        ("rubric", "Answer rubric for at least 2 of the knowledge questions", graded >= 2),
     ]
-    required = [ok for _, ok, optional in items if not optional]
-    return {"ok": all(required), "passed": sum(required), "total": len(required),
-            "items": [{"label": label, "ok": ok, "optional": optional} for label, ok, optional in items if not label.startswith("Salary")]}
+    items = [{"key": key, "label": label, "ok": ok, **({"optional": True} if key == "salary" else {})} for key, label, ok in items]
+    required = [i["ok"] for i in items if not i.get("optional")]  # optional items are advice, not a blocker
+    return {"ok": all(required), "passed": sum(required), "total": len(required), "items": items}

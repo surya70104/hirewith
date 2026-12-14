@@ -15,8 +15,9 @@ from . import resumes
 from .core import clean, new_id, now, split_list
 from .db import BACKEND, Candidate, Company, Message, Question, Resume, Role
 from .deps import ApiError, BASE_URL, client, database, plan_of, public_name, signed_in, throttle
-from .journey import change, intro_message, move, talk_questions
+from .journey import change, draft_outreach, intro_message, move, talk_questions
 from .messaging import alert_desk
+from .times import in_ist
 from .scoring import has_term, knowledge_questions, norm, number, score_candidate
 
 router = APIRouter()
@@ -182,8 +183,10 @@ def save_application(db, role: Role, body: dict, file, link: str, name: str, ema
         "years": number(body.get("years")), "skills": split_list(text_of(body.get("skills"), 2000)),
         "text": "\n\n".join(x for x in (text_of(body.get("about"), 20000), qa) if x)[:20000],
         "source": "apply-page" + (f":{source}" if re.fullmatch(r"[a-z]{2,20}", source) else ""), "verdict": "", "consent": True, "outreachOk": True,
-        "stageId": first["id"], "createdAt": now(), "history": [{"ts": now(), "event": "Applied"}, {"ts": now(), "event": "Consent to contact given"}], "notes": [],
+        "stageId": first["id"], "createdAt": now(), "history": [{"ts": now(), "event": "Added from apply-page" + (f":{source}" if re.fullmatch(r"[a-z]{2,20}", source) else "")}],
+        "notes": [], "evidence": [], "externalId": "", "profileUrl": "", "verdictNote": "", "assignment": None,
     }
+    data["draft"] = draft_outreach(role, data, co)
     if questions:
         data["screening"] = [{"q": q, "a": a} for q, a in zip(questions, answers)]
     if link:
@@ -194,10 +197,11 @@ def save_application(db, role: Role, body: dict, file, link: str, name: str, ema
     if file:
         store_resume(db, row, file, body.get("resumeText"))
     rescore(role, row)  # answers and resume text count before any automatic move
-    move(db, co, role, row, first["id"])
+    change(row, "Consent to contact given")
+    move(db, co, role, row, first["id"], "system")
     ahead = next((s for s in role.journey if s.get("autoAdvanceMin") and row.data["score"] >= s["autoAdvanceMin"]), None)
     if ahead:
-        move(db, co, role, row, ahead["id"], f"score {row.data['score']}")
+        move(db, co, role, row, ahead["id"], f"auto (score {row.data['score']})")
     alert_desk(db, f"New applicant: {name}\n{role.title} · {co.name}\nScore {row.data['score']}\nReview: {BASE_URL}/")
     db.commit()
     return {"ok": True, "link": f"{BASE_URL}/c/{token}", "role": role.title}
@@ -212,7 +216,9 @@ def candidate_page(token: str, db=Depends(database)):
     mine = sorted((q.data for q in db.scalars(select(Question).where(Question.candidate_id == row.id))), key=lambda q: q["ts"])
     stage = next((s["name"] for s in role.journey if s["id"] == c.get("stageId")), "")
     answered = bool(c.get("screening"))
-    return {"name": c["name"], "role": role.title, "company": public_name(role.form, db.get(Company, role.company_id)), "stage": stage,
+    meetings = [{"when": in_ist(iv.get("at")) if iv.get("at") else "time to be confirmed", "mode": iv.get("mode"), "link": iv.get("link", "") if iv.get("mode") == "online" else ""}
+                for iv in c.get("interviews", []) if iv.get("status") in ("scheduled", "tbd", "rescheduled")]
+    return {"interviews": meetings, "name": c["name"], "role": role.title, "company": public_name(role.form, db.get(Company, role.company_id)), "stage": stage,
             "jd": str(role.form.get("description") or "")[:4000], "jobUrl": f"{BASE_URL}/apply/{role.slug}",
             "hasResume": bool(c.get("resume") or c.get("resumeUrl")), "resumeName": (c.get("resume") or {}).get("name", ""),
             "knowledge": [] if answered else knowledge_questions(role.form), "knowledgeDone": answered,
@@ -232,7 +238,9 @@ def candidate_resume(token: str, request: Request, body: dict = Depends(read_bod
         store_resume(db, row, file, body.get("resumeText"))
     if link:
         change(row, "Resume link added", resumeUrl=link)
-    rescore(db.get(Role, row.role_id), row)
+    role = db.get(Role, row.role_id)
+    rescore(role, row)
+    alert_desk(db, f"{row.data['name']} uploaded a resume ({role.title}).\n{BASE_URL}/#role={role.id}")
     db.commit()
     return {"ok": True}
 
@@ -258,6 +266,7 @@ def candidate_knowledge(token: str, request: Request, body: dict = Depends(read_
     change(row, "Answered the hiring team's knowledge questions", screening=screening,
            text="\n\n".join(x for x in (row.data.get("text"), extra) if x)[:20000])
     rescore(role, row)
+    alert_desk(db, f"{row.data['name']} answered the knowledge questions for {role.title} (score {row.data['score']}).\n{BASE_URL}/#role={role.id}")
     db.commit()
     return {"ok": True}
 
@@ -279,6 +288,7 @@ def submit_assignment(token: str, request: Request, body: dict = Depends(read_bo
         text = norm(" ".join(a["a"] for a in answers))
         done["autoScore"] = int(sum(has_term(text, norm(k)) for k in keywords) / len(keywords) * 100 + 0.5)
     change(row, "Assignment submitted", assignment=done)
+    alert_desk(db, f"{row.data['name']} submitted the assignment.\n{BASE_URL}/#role={row.role_id}")
     db.commit()
     return {"ok": True}
 
@@ -339,9 +349,16 @@ def withdraw(token: str, db=Depends(database)):
     return {"ok": True}
 
 
+def linkedin_profile(c: dict) -> str:
+    found = re.match(r"https://([a-z]{2,3}\.)?(www\.)?linkedin\.com/in/[^/?#\s]+", c.get("profileUrl") or "", re.I)
+    return found.group(0) if found else ""
+
+
 def for_company(row: Candidate, role: Role, co: Company) -> dict:
     """What the company sees: never the candidate's private token, only the link to their page."""
-    data = {k: v for k, v in row.data.items() if k not in ("token", "resumeText")}
+    data = {k: v for k, v in row.data.items() if k != "token"}
+    data["waNumber"] = digits_phone(str(row.data.get("phone") or ""))
+    data["liProfile"] = linkedin_profile(row.data)
     data["selfLink"] = f"{BASE_URL}/c/{row.data.get('token', '')}"
     data["stage"] = next((s["name"] for s in role.journey if s["id"] == row.data.get("stageId")), "")
     data["intro"] = intro_message(role, row.data, co) if row.data.get("outreachOk") else ""
@@ -381,6 +398,18 @@ def page_html(title: str = "", extra_head: str = "") -> str | None:
     if title:
         text = text.replace("<title>Hirewith by Whhoohh</title>", f"<title>{title}</title>{extra_head}")
     return text
+
+
+@router.get("/robots.txt", include_in_schema=False)
+def robots():
+    return Response(f"User-agent: *\nAllow: /apply/\nDisallow: /c/\nDisallow: /api/\nSitemap: {BASE_URL}/sitemap.xml\n", media_type="text/plain")
+
+
+@router.get("/sitemap.xml", include_in_schema=False)
+def sitemap(db=Depends(database)):
+    urls = "".join(f"<url><loc>{BASE_URL}/apply/{r.slug}</loc><lastmod>{r.created_at[:10]}</lastmod></url>"
+                   for r in db.scalars(select(Role).where(Role.status == "open")))
+    return Response(f'<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{urls}</urlset>', media_type="application/xml")
 
 
 # the two public pages are addresses of their own, so they need the app's page served on them

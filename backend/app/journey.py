@@ -6,14 +6,15 @@ from .core import DEFAULT_INTRO, new_id, now, split_list
 from .db import Company, Hire, Message, Role
 from .deps import BASE_URL, plan_of, public_name
 from .messaging import deliver
+from .scoring import score_candidate
 
 
-def change(row, event: str | None = None, **fields) -> None:
+def change(row, event: str | None = None, actor: str = "", **fields) -> None:
     """JSON columns are only saved when a new value is assigned."""
     data = dict(row.data)
     data.update(fields)
     if event:
-        data["history"] = [*data.get("history", []), {"ts": now(), "event": event}]
+        data["history"] = [*data.get("history", []), {"ts": now(), "event": event, **({"by": actor} if actor else {})}]
     row.data = data
 
 
@@ -76,6 +77,23 @@ def talk_invite(role: Role, c: dict, co: Company) -> dict:
         f"{link}\n\nYou can also ask us anything there, or just reply to this email.{sign}")}
 
 
+def draft_outreach(role: Role, c: dict, co: Company) -> str:
+    """A first note to a sourced profile, using only facts present in the profile."""
+    first = (c.get("name") or "").split(" ")[0] or "there"
+    hit = score_candidate(role.form, c)["matched"][:3]
+    why = f"Your background in {', '.join(hit)} stood out." if hit else "Your profile caught my eye."
+    form = role.form
+    if form.get("publicName"):
+        on = form["publicName"]
+    elif form.get("onBehalfOf") and form["onBehalfOf"].lower() != co.name.lower():
+        on = f"{co.name}, for {form['onBehalfOf']}"
+    else:
+        on = co.name
+    places = split_list(form.get("locations"))
+    return (f"Hi {first}, I'm hiring a {role.title} at {on}{f' ({places[0]})' if places else ''}. {why} "
+            "Would you be open to a quick chat? If not interested, just say so and I won't follow up.")[:600]
+
+
 def build_assignment(role: Role) -> list[dict]:
     form = role.form
     given = [q.strip() for q in re.split(r"\r?\n", str(form.get("assignmentQuestions") or "")) if q.strip()]
@@ -89,7 +107,7 @@ def move(db, co: Company, role: Role, row, stage_id: str, by: str = "") -> None:
     stage = next((s for s in role.journey if s["id"] == stage_id), None)
     if not stage:
         raise ValueError("unknown stage")
-    change(row, f"Moved to {stage['name']}" + (f" ({by})" if by else ""), stageId=stage_id)
+    change(row, f"Moved to {stage['name']}", by, stageId=stage_id)
     if re.fullmatch(r"joined|hired", stage["name"], re.I) and not row.data.get("hireLogged"):
         change(row, hireLogged=True)
         if not db.get(Hire, row.id):
