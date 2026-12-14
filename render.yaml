@@ -29,3 +29,7 @@ services:
         value: "918178649332" # hiring desk: every applicant action is alerted here
       - key: HIRING_WA_ALERT_TEMPLATE
         sync: false          # approved template with one body variable, used outside Meta's 24-hour window
+      - key: HIRING_LI_CLIENT_ID
+        sync: false          # LinkedIn app's client ID; leave empty to keep LinkedIn posting off
+      - key: HIRING_LI_CLIENT_SECRET
+        sync: false          # LinkedIn app's client secret

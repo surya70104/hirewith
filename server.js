@@ -1323,6 +1323,46 @@ function shareKit(r, co) {
   };
 }
 
+// ---------- LinkedIn posting through the official API (FEAT-029, ADR-0016) ----------
+// Off until the app's LinkedIn client ID and secret are set. It only publishes a post the recruiter confirms.
+const LI_APP = {
+  id: process.env.HIRING_LI_CLIENT_ID, secret: process.env.HIRING_LI_CLIENT_SECRET,
+  auth: process.env.HIRING_LI_AUTH || 'https://www.linkedin.com/oauth/v2', api: process.env.HIRING_LI_API || 'https://api.linkedin.com',
+};
+const LI_BACK = `${BASE}/api/linkedin/auth/callback`;
+const liStates = new Map(); // one-time sign-in states, ten minutes each
+const liPosting = new Set(); // roles being published right now, so a double click posts once
+const liReady = () => !!(LI_APP.id && LI_APP.secret);
+const liLinked = (co) => (co.linkedin && co.linkedin.exp > Date.now() ? co.linkedin : null);
+const localOnly = () => /\/\/(localhost|127\.|\[::1\])/.test(BASE);
+function liAuthUrl(co) {
+  for (const [k, v] of liStates) if (Date.now() - v.at > 6e5 || v.companyId === co.id) liStates.delete(k);
+  const state = crypto.randomBytes(16).toString('hex');
+  liStates.set(state, { companyId: co.id, at: Date.now() });
+  return `${LI_APP.auth}/authorization?${new URLSearchParams({ response_type: 'code', client_id: LI_APP.id, redirect_uri: LI_BACK, state, scope: 'openid profile w_member_social' })}`;
+}
+async function liConnect(co, code) {
+  const t = await fetch(`${LI_APP.auth}/accessToken`, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ grant_type: 'authorization_code', code, client_id: LI_APP.id, client_secret: LI_APP.secret, redirect_uri: LI_BACK }) });
+  const tj = await t.json().catch(() => ({}));
+  if (!t.ok || !tj.access_token) throw new Error('LinkedIn did not give access');
+  const me = await fetch(`${LI_APP.api}/v2/userinfo`, { headers: { Authorization: 'Bearer ' + tj.access_token } });
+  const mj = await me.json().catch(() => ({}));
+  if (!me.ok || !mj.sub) throw new Error('LinkedIn did not say who signed in');
+  co.linkedin = { token: tj.access_token, sub: String(mj.sub), name: String(mj.name || 'your profile').slice(0, 120), exp: Date.now() + (+tj.expires_in || 5184000) * 1000 };
+}
+async function liPublish(co, text) {
+  const res = await fetch(`${LI_APP.api}/v2/ugcPosts`, {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + co.linkedin.token, 'Content-Type': 'application/json', 'X-Restli-Protocol-Version': '2.0.0' },
+    body: JSON.stringify({ author: 'urn:li:person:' + co.linkedin.sub, lifecycleState: 'PUBLISHED', specificContent: { 'com.linkedin.ugc.ShareContent': { shareCommentary: { text }, shareMediaCategory: 'NONE' } }, visibility: { 'com.linkedin.ugc.MemberNetworkVisibility': 'PUBLIC' } }),
+  });
+  const j = await res.json().catch(() => ({}));
+  if (res.status === 401) { delete co.linkedin; save(); throw new Error('LinkedIn access has ended. Connect LinkedIn again'); }
+  if (!res.ok) throw new Error('LinkedIn refused the post' + (j.message ? ': ' + String(j.message).slice(0, 200) : ''));
+  const urn = res.headers.get('x-restli-id') || j.id || '';
+  return urn ? `https://www.linkedin.com/feed/update/${urn}/` : '';
+}
+
 // ---------- CRM: OAK Veera (crm.whhoohh.com) ----------
 // Every company that asks for access or signs up becomes one lead in the Whhoohh CRM, keyed by email and tagged
 // product:hiring, when OAK_VEERA_URL and OAK_VEERA_API_KEY are set. A CRM problem never fails the request.
@@ -1594,6 +1634,34 @@ ${BASE}/#role=${r.id}`);
   const needCopilot = () => { if (planOf(co).copilot) return false; send(res, 402, { error: 'The sourcing copilot needs a paid plan (Growth or Pay per hire). See /pricing.', upgrade: true }); return true; };
   if (m === 'GET' && p === '/api/me') return send(res, 200, { company: pubCompany(co), base: BASE, dailyCap: dailyCap(co), sentToday: sentToday(co), usage: usageOf(co) });
   if (m === 'POST' && (rg0 = p.match(/^\/api\/roles\/(\w+)\/sharekit$/))) { const r = role(rg0[1]); return r ? send(res, 200, shareKit(r, co)) : send(res, 404, { error: 'not found' }); }
+  if (m === 'GET' && p === '/api/linkedin/auth/status') { const l = liLinked(co); return send(res, 200, { available: liReady(), connected: !!l, name: l ? l.name : '' }); }
+  if (m === 'GET' && p === '/api/linkedin/auth/start') {
+    if (!liReady()) return send(res, 400, { error: 'LinkedIn is not set up on this server' });
+    res.writeHead(302, { ...SEC, Location: liAuthUrl(co), 'Cache-Control': 'no-store' }); return res.end();
+  }
+  if (m === 'GET' && p === '/api/linkedin/auth/callback') {
+    const state = url.searchParams.get('state') || '', s = liStates.get(state), code = url.searchParams.get('code');
+    liStates.delete(state);
+    let done = 'failed';
+    // the state must have been issued to the company that is signed in here
+    if (s && s.companyId === co.id && Date.now() - s.at < 6e5 && code) try { await liConnect(co, code); save(); done = 'connected'; } catch {}
+    res.writeHead(302, { ...SEC, Location: '/?linkedin=' + done, 'Cache-Control': 'no-store' }); return res.end();
+  }
+  if (m === 'POST' && p === '/api/linkedin/auth/disconnect') { delete co.linkedin; save(); return send(res, 200, { ok: true }); }
+  if (m === 'POST' && (rg0 = p.match(/^\/api\/roles\/(\w+)\/linkedin-post$/))) {
+    const r = role(rg0[1]); if (!r) return send(res, 404, { error: 'not found' });
+    if (!liReady() || !liLinked(co)) return send(res, 400, { error: 'Connect LinkedIn first' });
+    if (r.status !== 'open') return send(res, 400, { error: 'This role is closed' });
+    if (localOnly()) return send(res, 400, { error: 'The apply link works only on this computer. Put the app online before publishing' });
+    if (liPosting.has(r.id)) return send(res, 409, { error: 'This role is being posted right now' });
+    liPosting.add(r.id);
+    try {
+      const kit = shareKit(r, co), link = await liPublish(co, kit.text.replace(kit.url, () => kit.url + '?src=linkedin'));
+      const entry = { id: id('a_'), companyId: co.id, roleId: r.id, ts: now(), kind: 'post', portal: 'LinkedIn', title: 'Posted on LinkedIn', detail: '', url: link, viewed: 0, captured: 0 };
+      db.activity.push(entry); save(); return send(res, 200, { ok: true, activity: entry });
+    } catch (e) { return send(res, 400, { error: e.message }); }
+    finally { liPosting.delete(r.id); }
+  }
   if (m === 'POST' && p === '/api/password') {
     const b = await body(req);
     if (!checkPw(String(b.old || ''), co)) return send(res, 403, { error: 'current password is wrong' });

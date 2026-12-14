@@ -37,3 +37,4 @@ Every capability has a FEAT id. Shipped features are listed in the catalog below
 | [026](FEAT-026-offer-and-acceptance.md) | Offer letter and acceptance tracking | 09 | Proposed |
 | [027](FEAT-027-paste-jd-to-role.md) | Fill a new role from a job description | 02 | In progress |
 | [028](FEAT-028-office-location-map.md) | Choose the office location on a map | 02 | In progress |
+| [029](FEAT-029-linkedin-posting.md) | Publish a job on your LinkedIn profile | 03 | In progress |

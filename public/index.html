@@ -91,6 +91,10 @@ async function jdPayload(f){
   return {name:f.name,data};
 }
 
+// Coming back from LinkedIn's permission page.
+const liBack=new URLSearchParams(location.search).get('linkedin');
+if(liBack){history.replaceState(null,'',location.pathname);setTimeout(()=>alert(liBack==='connected'?'LinkedIn is connected. Open a role, go to Post & Share and click Post.':'LinkedIn was not connected. Please try again.'),300)}
+
 async function newRole(){
   let TPLS=[];try{TPLS=await api('GET','/role-templates')}catch{}
   $('#app').innerHTML=ph('<span>Roles</span><span>/</span><b>New role</b>','New role: hiring manager form')+
@@ -619,6 +623,7 @@ async function postKit(){
   const box=$('#tb');
   const textFor=name=>kit.text.replace(kit.url,kit.url+'?src='+POSTKEY(name));
   const li=box.querySelector('[data-copy="LinkedIn"]');if(li)li.href=POSTURL.LinkedIn+'&text='+encodeURIComponent(textFor('LinkedIn'));
+  setTimeout(()=>liDirect(kit)); // after the buttons below are wired
   box.querySelectorAll('[data-copy]').forEach(a=>a.onclick=()=>{
     const name=a.dataset.copy,text=textFor(name),out=a.closest('.pf').nextElementSibling;
     const byHand=()=>{out.hidden=false;const t=out.querySelector('textarea');t.value=text;t.select();note.textContent='Could not copy by itself. Copy the text shown under '+name+'.'};
@@ -636,6 +641,23 @@ async function postKit(){
 
 const historyOf=name=>{const rows=ACT.filter(a=>a.kind==='post'&&a.portal===name).sort((x,y)=>y.ts.localeCompare(x.ts));
   return rows.length?'<b>Posting history</b><ul>'+rows.map(a=>`<li>${esc(new Date(a.ts).toLocaleString([], {dateStyle:'medium',timeStyle:'short'}))}${a.url?` · <a href="${esc(a.url)}" target="_blank" rel="noopener">view post</a>`:''}</li>`).join('')+'</ul>':'<span class="hint">Not posted here yet. Click "Mark as posted" after you publish.</span>'};
+
+// With the server's LinkedIn keys set (FEAT-029), "Post" publishes after a confirmation; without them nothing changes.
+async function liDirect(kit){
+  let st;try{st=await api('GET','/linkedin/auth/status')}catch{return}
+  const post=$('#tb [data-copy="LinkedIn"]'),note=$('#pkm');
+  if(!st.available||!post)return;
+  if(!st.connected){post.insertAdjacentHTML('beforebegin','<a class="btn" href="/api/linkedin/auth/start">Connect LinkedIn</a>');return}
+  post.insertAdjacentHTML('beforebegin','<button type="button" data-liout title="Disconnect LinkedIn">Disconnect</button>');
+  $('#tb [data-liout]').onclick=async()=>{await api('POST','/linkedin/auth/disconnect',{});portals()};
+  post.onclick=async e=>{
+    e.preventDefault();
+    const text=kit.text.replace(kit.url,kit.url+'?src=linkedin');
+    if(!confirm('Publish this now on LinkedIn as '+st.name+'? Everyone can see it.\n\n'+text.slice(0,700)+(text.length>700?'…':'')))return;
+    note.textContent='Publishing…';
+    try{const r=await api('POST','/roles/'+ROLE.id+'/linkedin-post',{});ACT.unshift(r.activity);await portals();$('#pkm').textContent='Published on LinkedIn.'}catch(err){note.textContent=err.message}
+  };
+}
 
 function portals(){
   const tint={LinkedIn:'#0A66C2','Naukri / Resdex':'#1E3A8A',Indeed:'#2557A7',foundit:'#7C3AED',Internshala:'#EA7A1E',Apna:'#1F9D66',Cutshort:'#0E8FA8',Freshersworld:'#D9466F'};

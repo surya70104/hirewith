@@ -21,5 +21,6 @@ One file per decision: `NNNN-short-title.md`, numbered, never renumbered. Status
 | [0013](0013-ui-design-system.md) | One light design system and a sidebar workspace shell | Accepted |
 | [0014](0014-jd-autofill-rules-not-ai.md) | Fill the role form from a job description with rules, not AI | Accepted |
 | [0015](0015-office-location-openstreetmap.md) | Office location picker uses OpenStreetMap and stays private | Accepted |
+| [0016](0016-linkedin-official-posting.md) | Publish to LinkedIn through its official API, only on a confirmed click | Proposed |
 
 Template: [TEMPLATE.md](TEMPLATE.md)
