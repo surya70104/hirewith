@@ -1242,41 +1242,73 @@ const SOURCES = ['linkedin', 'naukri', 'indeed', 'iimjobs', 'instahyre', 'cutsho
 const sourceLinks = (r) => Object.fromEntries(SOURCES.map((src) => [src, `${BASE}/apply/${r.slug}?src=${src}`]));
 function shareKit(r, co) {
   const url = `${BASE}/apply/${r.slug}`, f = r.form, loc = splitList(f.locations)[0] || '';
-  // The post: every detail an applicant may see, ending with the apply link. Never salary, the office address, the
-  // hiring manager or the scoring rules (ADR-0008, ADR-0015). A hidden employer also leaves the skills out.
+  // The post: a full job advertisement with every detail an applicant may see, ending with the apply link. Never salary,
+  // the office address, the hiring manager or the scoring rules (ADR-0008, ADR-0015). A hidden employer also leaves
+  // the skills out.
   const must = splitList(f.mustHave), nice = splitList(f.niceToHave), tag = (s) => '#' + String(s).replace(/[^A-Za-z0-9]/g, '');
+  const cap = (s) => String(s).replace(/^./, (c) => c.toUpperCase());
   const years = +f.maxYears ? `${+f.minYears || 0} to ${+f.maxYears} years` : +f.minYears ? `${+f.minYears}+ years` : '';
-  const list = (head, items) => (items.length ? `\n${head}:\n` + items.map((i) => '• ' + i).join('\n') : '');
-  // the description without its closing "What you need" list (the skills follow) and without any pay sentence
-  const about = String(f.description || '').split(/\n+what you need:/i)[0].split('\n')
-    .map((l) => l.split(/(?<=[.!?])\s+/).filter((s) => !PAY_RX.test(s)).join(' ')).join('\n').trim();
+  const places = splitList(f.locations).join(', '), company = f.publicName ? cap(pubName(r, co)) : pubName(r, co), openings = +f.headcount || 0;
+  const list = (head, items) => (items.length ? `\n${head}\n` + items.map((i) => '• ' + i).join('\n') : '');
+  const noPay = (l) => l.split(/(?<=[.!?])\s+/).filter((s) => !PAY_RX.test(s)).join(' ');
+  // the description may end in a "What you need" list: its lines that are not already skills are the qualifications
+  const [body, needs = ''] = String(f.description || '').split(/\n+what you need:/i);
+  // headings in capitals, and the lines under a list heading as bullets
+  let bullets = false;
+  const about = body.split('\n').map((raw) => {
+    const l = noPay(raw.replace(/^\s*[-*]\s+/, '• ')).trim();
+    const heading = l.match(/^([A-Za-z][A-Za-z ,&'’-]{2,45}):$/);
+    if (heading) {
+      bullets = /responsibilit|dut(y|ies)|what you|benefit|offer|requirement/i.test(heading[1]);
+      return /^(role overview|overview|job summary|about the role|role description|job description|position overview)$/i.test(heading[1]) ? '' : heading[1].toUpperCase();
+    }
+    return l && bullets && !l.startsWith('•') ? '• ' + l : l;
+  }).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  const known = new Set(must.map((m) => m.toLowerCase()));
+  const quals = needs.split('\n').map((l) => noPay(l.replace(/^\s*[-*•]\s*/, '').trim())).filter((l) => l && !known.has(l.toLowerCase()) && !splitList(l).every((p) => known.has(p.toLowerCase())));
+  const stages = (r.journey || []).map((s) => (s.name === 'Applied' ? 'Application' : s.name)).filter((n) => n && !/hired|not moving|reject/i.test(n));
+  const questions = String(f.screeningQuestion || '').split('\n').filter((q) => q.trim()).length;
   const head = [
-    `We're hiring: ${r.title}${loc ? ' (' + loc + ')' : ''}`,
+    `We're hiring: ${r.title}${loc ? ' | ' + loc : ''}`,
     /immediate/i.test(f.description) ? 'Immediate joiners (0-day notice) only.' : '',
     '',
-    `Company: ${pubName(r, co)}`,
-    `Role: ${r.title}`,
-    +f.headcount ? `Vacancies: ${+f.headcount}` : '',
-    years ? `Experience: ${years}` : '',
-    loc ? `Location: ${splitList(f.locations).join(', ')}` : '',
-    f.workMode ? `Work mode: ${f.workMode}` : '',
+    `${company} is hiring for the position of ${r.title}${places ? ' in ' + places : ''}${openings > 1 ? `, with ${openings} openings` : ''}. If your experience matches what is described below, we would be glad to hear from you.`,
+    '',
+    'ROLE AT A GLANCE',
+    `• Company: ${company}`,
+    `• Position: ${r.title}`,
+    openings ? `• Openings: ${openings}` : '',
+    years ? `• Experience: ${years}` : '',
+    places ? `• Location: ${places}` : '',
+    f.workMode ? `• Work mode: ${cap(f.workMode)}` : '',
   ];
   const tail = [
-    f.publicName ? '' : list('Must-have skills', must),
-    f.publicName ? '' : list('Good to have', nice),
-    list('Required', hardReqs(f).map((alts) => alts.join(' or '))),
+    f.publicName ? '' : list('QUALIFICATIONS', quals),
+    f.publicName ? '' : list('MUST-HAVE SKILLS', must),
+    f.publicName ? '' : list('GOOD TO HAVE', nice),
+    list('MANDATORY REQUIREMENTS', hardReqs(f).map((alts) => alts.join(' or '))),
+    stages.length > 1 ? '\nOUR HIRING PROCESS\n' + stages.map((s, i) => `${i + 1}. ${s}`).join('\n') : '',
+    '\nHOW TO APPLY',
+    '• Open the link at the end of this post',
+    '• Fill in your details and attach your resume',
+    questions ? `• Answer ${questions} short question${questions > 1 ? 's' : ''} about the role` : '',
     '',
-    [...new Set(['#Hiring', loc && tag(loc), tag(r.title.replace(/\(.*?\)/g, ''))].filter((t) => t && t.length > 1))].join(' '),
+    'Know someone who would be a good fit? Please share this post.',
     '',
-    `Apply in 2 minutes: ${url}`,
+    [...new Set(['#Hiring', '#JobOpening', loc && tag(loc), tag(r.title.replace(/\(.*?\)/g, '')), ...(f.publicName ? [] : must.slice(0, 3).map(tag))].filter((t) => t && t.length > 1))].join(' '),
+    '',
+    `Apply here: ${url}`,
   ];
   const join = (lines) => lines.join('\n').replace(/\n{3,}/g, '\n\n').trim();
   // LinkedIn stops at 3000 characters, so a long description is the part that gets shortened
   const room = 2850 - join([...head, ...tail]).length;
   const cut = about.length <= room ? about : about.slice(0, Math.max(0, room)).replace(/\s+\S*$/, '') + '…';
-  const text = join([...head, '', room > 100 ? cut : '', ...tail]);
+  const text = join([...head, cut && room > 100 ? '\nABOUT THE ROLE\n' + cut : '', ...tail]);
+  // WhatsApp stays a short message that is easy to forward
+  const short = [`We're hiring: ${r.title}${loc ? ' (' + loc + ')' : ''}`, years && `Experience: ${years}`, openings && `Openings: ${openings}`,
+    !f.publicName && must.length && `Must have: ${must.join(', ')}`, `Apply in 2 minutes: ${url}`].filter(Boolean).join('\n');
   return {
-    text, url, whatsapp: `https://wa.me/?text=${encodeURIComponent(text)}`, check: jdCheck(r), links: sourceLinks(r),
+    text, url, whatsapp: `https://wa.me/?text=${encodeURIComponent(short)}`, check: jdCheck(r), links: sourceLinks(r),
     channels: [
       { name: 'Google Jobs', how: 'Automatic: this role\'s page carries JobPosting markup. Submit the sitemap once in Google Search Console.', link: `${BASE}/sitemap.xml` },
       { name: `LinkedIn (free job post + page post). Set "Receive applicants" to this external URL so they land here: ${url}?src=linkedin. If you use Easy Apply instead, paste the applicant export in Import > LinkedIn applicants.`, link: 'https://www.linkedin.com/talent/post-a-job' },
