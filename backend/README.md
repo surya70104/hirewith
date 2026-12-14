@@ -10,6 +10,7 @@ The current app (`server.js`, `public/`) is still the complete one. This is bein
 
 Build the screens once, and again after changing them: `cd frontend; npm install; npm run build`.
 Open http://localhost:8000. While editing screens, `npm run dev` in `frontend/` serves them on port 5173.
+http://localhost:8000/docs lists and tries every API call (only when the address is localhost).
 
 ## Database
 Without settings a local SQLite file `backend/dev.db` is used. For Neon, copy `.env.example` to `.env` and set `DATABASE_URL`.

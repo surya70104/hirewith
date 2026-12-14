@@ -21,7 +21,9 @@ INVITE = os.environ.get("HIRING_INVITE") or secrets.token_hex(5)
 if not os.environ.get("HIRING_INVITE"):
     print(f"Invite code for this run: {INVITE}")
 
-app = FastAPI(title="Hirewith", docs_url=None, redoc_url=None)
+# /docs lists and tries every API call. Only on a developer's own computer, never on a public address.
+LOCAL = re.match(r"https?://(localhost|127\.0\.0\.1)(:|/|$)", BASE_URL) is not None
+app = FastAPI(title="Hirewith", docs_url="/docs" if LOCAL else None, redoc_url=None, openapi_url="/openapi.json" if LOCAL else None)
 throttle = Throttle()
 
 
@@ -49,6 +51,11 @@ async def security_headers(request: Request, call_next):
     response.headers["Content-Security-Policy"] = (
         "default-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
         "font-src 'self' https://fonts.gstatic.com; script-src 'self'; img-src 'self' data:")
+    if LOCAL and request.url.path == "/docs":
+        # the docs page loads its script and style from jsDelivr
+        response.headers["Content-Security-Policy"] = (
+            "default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; "
+            "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; img-src 'self' data: https://fastapi.tiangolo.com")
     if request.url.path.startswith("/api"):
         response.headers["Cache-Control"] = "no-store"
     return response
@@ -110,7 +117,7 @@ def client(request: Request) -> str:
     return request.client.host if request.client else ""
 
 
-@app.post("/api/register")
+@app.post("/api/register", tags=["Accounts"])
 def register(body: Register, request: Request, response: Response, db=Depends(database)):
     key = "reg" + client(request)
     if throttle.blocked(key):
@@ -137,7 +144,7 @@ def register(body: Register, request: Request, response: Response, db=Depends(da
     return start_session(db, response, co)
 
 
-@app.post("/api/login")
+@app.post("/api/login", tags=["Accounts"])
 def login(body: Login, request: Request, response: Response, db=Depends(database)):
     key = "log" + client(request)
     if throttle.blocked(key):
@@ -149,7 +156,7 @@ def login(body: Login, request: Request, response: Response, db=Depends(database
     return start_session(db, response, co)
 
 
-@app.post("/api/logout")
+@app.post("/api/logout", tags=["Accounts"])
 def logout(request: Request, response: Response, db=Depends(database)):
     token = request.cookies.get(COOKIE)
     if token:
@@ -167,12 +174,12 @@ def usage(db, co: Company) -> dict:
             "used": {"roles": open_roles, "candidates": people}}
 
 
-@app.get("/api/me")
+@app.get("/api/me", tags=["Accounts"])
 def me(co: Company = Depends(signed_in), db=Depends(database)):
     return {"company": public_company(co), "base": BASE_URL, "usage": usage(db, co)}
 
 
-@app.post("/api/password")
+@app.post("/api/password", tags=["Accounts"])
 def change_password(body: PasswordChange, request: Request, co: Company = Depends(signed_in), db=Depends(database)):
     if not check_password(body.old, co.salt, co.hash):
         raise ApiError(403, "current password is wrong")
@@ -210,7 +217,7 @@ def check_room(db, co: Company) -> None:
         raise ApiError(402, f"Your {plan['name']} plan allows {plan['roles']} open role(s). Close one or upgrade (see /pricing).", upgrade=True)
 
 
-@app.get("/api/roles")
+@app.get("/api/roles", tags=["Roles"])
 def list_roles(co: Company = Depends(signed_in), db=Depends(database)):
     result = []
     for role in db.scalars(select(Role).where(Role.company_id == co.id).order_by(Role.created_at)):
@@ -222,7 +229,7 @@ def list_roles(co: Company = Depends(signed_in), db=Depends(database)):
     return result
 
 
-@app.post("/api/roles", status_code=201)
+@app.post("/api/roles", status_code=201, tags=["Roles"])
 def create_role(body: RoleBody, co: Company = Depends(signed_in), db=Depends(database)):
     title = (body.title or "").strip()
     if not title:
@@ -237,12 +244,12 @@ def create_role(body: RoleBody, co: Company = Depends(signed_in), db=Depends(dat
     return role_json(role)
 
 
-@app.get("/api/roles/{role_id}")
+@app.get("/api/roles/{role_id}", tags=["Roles"])
 def get_role(role_id: str, co: Company = Depends(signed_in), db=Depends(database)):
     return {"role": role_json(own_role(db, co, role_id))}
 
 
-@app.put("/api/roles/{role_id}")
+@app.put("/api/roles/{role_id}", tags=["Roles"])
 def update_role(role_id: str, body: RoleBody, co: Company = Depends(signed_in), db=Depends(database)):
     role = own_role(db, co, role_id)
     if body.form:
@@ -259,7 +266,7 @@ def update_role(role_id: str, body: RoleBody, co: Company = Depends(signed_in), 
     return role_json(role)
 
 
-@app.delete("/api/roles/{role_id}")
+@app.delete("/api/roles/{role_id}", tags=["Roles"])
 def delete_role(role_id: str, co: Company = Depends(signed_in), db=Depends(database)):
     role = own_role(db, co, role_id)
     db.execute(delete(Candidate).where(Candidate.role_id == role.id))
