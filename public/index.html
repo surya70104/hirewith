@@ -98,7 +98,9 @@ async function newRole(){
   Shell.active('roles');scrollTo(0,0);
   // "Upload" beside "Role details": opens the file picker, and the chosen job description fills the form.
   const head=$('#app .sect h2');
-  head.insertAdjacentHTML('beforebegin','<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap"><button type="button" class="p" id="jdb" title="Upload a job description (PDF, Word, Excel, CSV or text, up to 5 MB) to fill the form">Upload</button><input type="file" id="jdf" accept=".pdf,.docx,.xlsx,.csv,.txt" hidden></div>');
+  head.insertAdjacentHTML('beforebegin',`<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap"><button type="button" class="p" id="jdb" title="Upload a job description (PDF, Word, Excel, CSV or text, up to 5 MB) to fill the form">Upload</button><details class="menu"><summary class="btn">File format</summary><div>${[['docx','Word (.docx)'],['xlsx','Excel (.xlsx)'],['pdf','PDF (.pdf)']].map(([x,n])=>`<a href="/templates/job-description-template.${x}" download>${n}</a>`).join('')}</div></details><input type="file" id="jdf" accept=".pdf,.docx,.xlsx,.csv,.txt" hidden></div>`);
+  const fmt=$('#app details.menu');fmt.onclick=e=>{if(e.target.closest('a'))fmt.open=false};
+  fmt.addEventListener('focusout',e=>{if(!fmt.contains(e.relatedTarget))setTimeout(()=>fmt.open=false,150)});
   head.style.margin='0';head.previousElementSibling.prepend(head);
   $('#app .sect .hint').insertAdjacentHTML('afterend','<p class="hint" id="jdm" role="status"></p>');
   $('#cx').onclick=roles;

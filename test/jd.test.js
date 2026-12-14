@@ -111,6 +111,24 @@ test('a covering letter and company headings are not mistaken for the job', asyn
   assert.doesNotMatch(JSON.stringify(formal.form), /Two calls/);
 });
 
+test('the downloadable templates fill the form exactly', async () => {
+  for (const ext of ['docx', 'xlsx']) {
+    const res = await fetch(`${B}/templates/job-description-template.${ext}`);
+    assert.equal(res.status, 200);
+    assert.match(res.headers.get('content-type'), /officedocument/);
+    const { j } = await upload('t.' + ext, Buffer.from(await res.arrayBuffer()));
+    assert.equal(j.title, 'Accounts Executive');
+    assert.equal(j.form.locations, 'Hyderabad');
+    assert.equal(j.form.mustHave, 'Tally, GST, Advanced Excel');
+    assert.equal(j.form.niceToHave, 'SAP, TDS filing');
+    assert.equal(j.form.hardRequirements, 'B.Com | M.Com');
+    assert.equal(j.form.maxYears, '4');
+    assert.match(j.form.screeningQuestion, /reconciliation/);
+    assert.doesNotMatch(j.form.description, /template/i);
+  }
+  assert.equal((await fetch(B + '/templates/job-description-template.pdf')).headers.get('content-type'), 'application/pdf');
+});
+
 test('Word, Excel and CSV files are read', async () => {
   const para = (t) => `<w:p><w:r><w:t>${t}</w:t></w:r></w:p>`;
   const docx = zip({ 'word/document.xml': `<w:document>${['Job Title: Data Analyst', 'Location', 'Pune', 'Requirements', 'SQL', 'Excel'].map(para).join('')}</w:document>` });
