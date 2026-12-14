@@ -617,11 +617,13 @@ async function postKit(){
   const note=$('#pkm');let kit;
   try{kit=await api('POST','/roles/'+ROLE.id+'/sharekit',{})}catch(e){if(note)note.textContent=e.message;return}
   const box=$('#tb');
+  const textFor=name=>kit.text.replace(kit.url,kit.url+'?src='+POSTKEY(name));
+  const li=box.querySelector('[data-copy="LinkedIn"]');if(li)li.href=POSTURL.LinkedIn+'&text='+encodeURIComponent(textFor('LinkedIn'));
   box.querySelectorAll('[data-copy]').forEach(a=>a.onclick=()=>{
-    const name=a.dataset.copy,text=kit.text.replace(kit.url,kit.url+'?src='+POSTKEY(name)),out=a.closest('.pf').nextElementSibling;
+    const name=a.dataset.copy,text=textFor(name),out=a.closest('.pf').nextElementSibling;
     const byHand=()=>{out.hidden=false;const t=out.querySelector('textarea');t.value=text;t.select();note.textContent='Could not copy by itself. Copy the text shown under '+name+'.'};
     if(!navigator.clipboard)return byHand();
-    navigator.clipboard.writeText(text).then(()=>{note.textContent='Copied the post for '+name+'. Paste it (Ctrl+V) on the page that opened, then come back and click "Mark as posted".'},byHand);
+    navigator.clipboard.writeText(text).then(()=>{note.textContent=(name==='LinkedIn'?'LinkedIn opens with the post written. If its box is empty, press Ctrl+V.':'Copied the post for '+name+'. Paste it (Ctrl+V) on the page that opened.')+' Then come back and click "Mark as posted".'},byHand);
   });
   box.querySelectorAll('[data-posted]').forEach(b=>b.onclick=async()=>{
     const name=b.dataset.posted,link=prompt('Posted on '+name+'? Paste the link to your post (optional), then press OK.','');

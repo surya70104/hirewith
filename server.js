@@ -1242,7 +1242,25 @@ const SOURCES = ['linkedin', 'naukri', 'indeed', 'iimjobs', 'instahyre', 'cutsho
 const sourceLinks = (r) => Object.fromEntries(SOURCES.map((src) => [src, `${BASE}/apply/${r.slug}?src=${src}`]));
 function shareKit(r, co) {
   const url = `${BASE}/apply/${r.slug}`, f = r.form, loc = splitList(f.locations)[0] || '';
-  const text = `We're hiring: ${r.title}${loc ? ' (' + loc + ')' : ''}\n${/immediate/i.test(f.description) ? 'Immediate joiners (0-day notice) only.\n' : ''}${f.publicName ? '' : `Must have: ${splitList(f.mustHave).join(', ')}\n`}Apply in 2 minutes: ${url}`;
+  // The post: vacancies, requirements, then the apply link. Never salary or the office address (ADR-0008, ADR-0015);
+  // a role with a public (hidden) employer name also leaves the skills out.
+  const must = splitList(f.mustHave), nice = splitList(f.niceToHave), tag = (s) => '#' + String(s).replace(/[^A-Za-z0-9]/g, '');
+  const years = +f.maxYears ? `${+f.minYears || 0} to ${+f.maxYears} years` : +f.minYears ? `${+f.minYears}+ years` : '';
+  const text = [
+    `We're hiring: ${r.title}${loc ? ' (' + loc + ')' : ''}`,
+    /immediate/i.test(f.description) ? 'Immediate joiners (0-day notice) only.' : '',
+    '',
+    +f.headcount ? `Vacancies: ${+f.headcount}` : '',
+    loc ? `Location: ${splitList(f.locations).join(', ')}` : '',
+    f.workMode ? `Work mode: ${f.workMode}` : '',
+    years ? `Experience: ${years}` : '',
+    !f.publicName && must.length ? '\nRequirements:\n' + must.map((m) => '• ' + m).join('\n') : '',
+    !f.publicName && nice.length ? '\nGood to have:\n' + nice.map((m) => '• ' + m).join('\n') : '',
+    '',
+    [...new Set(['#Hiring', loc && tag(loc), tag(r.title.replace(/\(.*?\)/g, ''))].filter((t) => t && t.length > 1))].join(' '),
+    '',
+    `Apply in 2 minutes: ${url}`,
+  ].join('\n').replace(/\n{3,}/g, '\n\n').trim();
   return {
     text, url, whatsapp: `https://wa.me/?text=${encodeURIComponent(text)}`, check: jdCheck(r), links: sourceLinks(r),
     channels: [

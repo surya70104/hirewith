@@ -24,10 +24,12 @@ after(() => { proc.kill(); fs.rmSync(dir, { recursive: true, force: true }); });
 
 test('share text leaves pay out and a posting is logged', async () => {
   const ck = (await call('POST', '/api/register', { name: 'Co', email: 'a@co.test', password: 'password1', invite: 'inv' })).ck;
-  const role = (await call('POST', '/api/roles', { title: 'Analyst', form: { salary: '9 LPA', locations: 'Pune', mustHave: 'SQL' } }, ck)).j;
+  const role = (await call('POST', '/api/roles', { title: 'Analyst', form: { salary: '9 LPA', locations: 'Pune', mustHave: 'SQL, Excel', headcount: '3', minYears: '2', maxYears: '4', officeLocation: '12 Secret Road' } }, ck)).j;
   const kit = (await call('POST', `/api/roles/${role.id}/sharekit`, {}, ck)).j;
   assert.doesNotMatch(kit.text, /LPA/);
-  assert.ok(kit.text.includes(kit.url));
+  assert.match(kit.text, /Vacancies: 3\n[\s\S]*Experience: 2 to 4 years\n[\s\S]*Requirements:\n• SQL\n• Excel/);
+  assert.ok(kit.text.endsWith(kit.url)); // the apply link comes last
+  assert.doesNotMatch(kit.text, /Secret Road/);
   await call('POST', `/api/roles/${role.id}/activity`, { kind: 'post', portal: 'Indeed', title: 'Posted on Indeed', url: 'https://example.test/p' }, ck);
   const acts = (await call('GET', '/api/roles/' + role.id, null, ck)).j.activity;
   assert.ok(acts.some((a) => a.kind === 'post' && a.portal === 'Indeed' && a.url === 'https://example.test/p'));
