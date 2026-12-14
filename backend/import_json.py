@@ -8,13 +8,13 @@ import json
 import sys
 from pathlib import Path
 
-from app.core import now
+from app.core import clean, now
 from app.db import Candidate, Company, Invite, Resume, Role, Session
 
 
 def main(path: str) -> None:
     with open(path, encoding="utf-8") as handle:
-        old = json.load(handle)
+        old = clean(json.load(handle))
     added = {"companies": 0, "invites": 0, "roles": 0, "candidates": 0, "resumes": 0}
     with Session() as db:
         for c in old.get("companies", []):

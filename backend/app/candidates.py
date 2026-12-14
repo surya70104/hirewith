@@ -4,6 +4,7 @@ import html
 import json
 import re
 import secrets
+import threading
 from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Depends, Request, Response
@@ -11,13 +12,16 @@ from fastapi.responses import HTMLResponse
 from sqlalchemy import delete, select
 
 from . import resumes
-from .core import new_id, now, split_list
+from .core import clean, new_id, now, split_list
 from .db import BACKEND, Candidate, Company, Resume, Role
 from .deps import ApiError, BASE_URL, client, database, plan_of, public_name, signed_in, throttle
 from .scoring import knowledge_questions, number, score_candidate
 
 router = APIRouter()
 LINK_RX = re.compile(r"https://\S+")
+MAX_BODY = 8_000_000
+# one application is saved at a time, so a double click cannot create the same person twice
+applying = threading.Lock()
 
 
 def limited(request: Request, kind: str) -> None:
@@ -27,16 +31,24 @@ def limited(request: Request, kind: str) -> None:
     throttle.fail(key)
 
 
-async def body_of(request: Request) -> dict:
-    if int(request.headers.get("content-length") or 0) > 8_000_000:
-        raise ApiError(400, "Resume must be smaller than 5 MB")
+async def read_body(request: Request) -> dict:
+    """The JSON body, refused as soon as it grows too big (a sender need not say how long it is).
+
+    This is the only async part: the handlers are ordinary functions, which FastAPI runs on worker threads, so one
+    slow database call does not stop everyone else.
+    """
+    received = bytearray()
+    async for chunk in request.stream():
+        received += chunk
+        if len(received) > MAX_BODY:
+            raise ApiError(400, "Resume must be smaller than 5 MB")
     try:
-        data = await request.json()
-    except ValueError:
+        data = json.loads(received)
+    except (ValueError, RecursionError):
         raise ApiError(400, "bad request")
     if not isinstance(data, dict):
         raise ApiError(400, "bad request")
-    return data
+    return clean(data)
 
 
 def text_of(value, limit: int = 500) -> str:
@@ -81,7 +93,7 @@ def store_resume(db, row: Candidate, file: dict, sent_text: str) -> None:
     saved = db.get(Resume, row.id) or Resume(candidate_id=row.id)
     saved.name, saved.kind, saved.data, saved.at = file["name"], file["kind"], file["data"], now()
     db.add(saved)
-    text = resumes.docx_text(file["data"]) if file["kind"] == "docx" else resumes.pdf_text(sent_text) if file["kind"] == "pdf" else ""
+    text = clean(resumes.docx_text(file["data"])) if file["kind"] == "docx" else resumes.pdf_text(sent_text) if file["kind"] == "pdf" else ""
     change(row, f"Resume uploaded ({file['name']})", resume={"name": file["name"], "kind": file["kind"], "size": len(file["data"]), "at": saved.at}, resumeText=text)
 
 
@@ -118,10 +130,9 @@ def read_upload(body: dict):
 
 
 @router.post("/api/public/apply/{slug}", tags=["Apply"])
-async def apply(slug: str, request: Request, db=Depends(database)):
+def apply(slug: str, request: Request, body: dict = Depends(read_body), db=Depends(database)):
     limited(request, "apply")
     role = open_role(db, slug)
-    body = await body_of(request)
     file, link = read_upload(body)
     name, email, phone = text_of(body.get("name"), 120).strip(), text_of(body.get("email"), 254).strip().lower(), text_of(body.get("phone"), 30).strip()
     if not name or not (email or phone):
@@ -140,6 +151,11 @@ async def apply(slug: str, request: Request, db=Depends(database)):
         if len(answer) < 2:
             raise ApiError(400, "Please answer: " + question)
 
+    with applying:
+        return save_application(db, role, body, file, link, name, email, phone, questions, answers)
+
+
+def save_application(db, role: Role, body: dict, file, link: str, name: str, email: str, phone: str, questions: list, answers: list) -> dict:
     previous = next((c for c in db.scalars(select(Candidate).where(Candidate.role_id == role.id)) if email and c.data.get("email") == email), None)
     if previous:  # applied before: add the resume to that application instead of creating a duplicate
         if file:
@@ -196,10 +212,9 @@ def candidate_page(token: str, db=Depends(database)):
 
 
 @router.post("/api/public/cand/{token}/resume", tags=["Candidate page"])
-async def candidate_resume(token: str, request: Request, db=Depends(database)):
+def candidate_resume(token: str, request: Request, body: dict = Depends(read_body), db=Depends(database)):
     row = by_token(db, token)
     limited(request, "res")
-    body = await body_of(request)
     file, link = read_upload(body)
     if not file and not link:
         raise ApiError(400, "Attach a PDF, DOC or DOCX file, or share a link")
@@ -213,7 +228,7 @@ async def candidate_resume(token: str, request: Request, db=Depends(database)):
 
 
 @router.post("/api/public/cand/{token}/knowledge", tags=["Candidate page"])
-async def candidate_knowledge(token: str, request: Request, db=Depends(database)):
+def candidate_knowledge(token: str, request: Request, body: dict = Depends(read_body), db=Depends(database)):
     row = by_token(db, token)
     limited(request, "kq")
     role = db.get(Role, row.role_id)
@@ -222,7 +237,7 @@ async def candidate_knowledge(token: str, request: Request, db=Depends(database)
         raise ApiError(400, "no questions for this role")
     if row.data.get("screening"):
         raise ApiError(409, "You have already answered these questions. Thank you.")
-    sent = (await body_of(request)).get("answers")
+    sent = body.get("answers")
     answers = [str(a or "").strip()[:1500] for a in (sent if isinstance(sent, list) else [])]
     answers += [""] * (len(questions) - len(answers))
     for question, answer in zip(questions, answers):

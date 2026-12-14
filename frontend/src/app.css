@@ -1,0 +1,14 @@
+/* Additions on top of brand.css. */
+@media (max-width: 860px) {
+  /* a long company name must not run over the logo */
+  .side-user { max-width: 55%; }
+}
+@media (max-width: 700px) {
+  /* applicants become one card each, so nothing is cut off at the right edge */
+  .applicants thead { display: none; }
+  .applicants tbody, .applicants tr, .applicants td { display: block; }
+  .applicants tr { border-bottom: 1px solid var(--line); padding: 8px 0; }
+  .applicants td { border: 0; padding: 4px 16px; }
+}
+.applicants td { overflow-wrap: anywhere; }
+.applicants td:empty { display: none; }

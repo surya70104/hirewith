@@ -9,7 +9,7 @@ function Applicants({ people }) {
   return (
     <div className="card table-card">
       <div className="scroll-x">
-        <table className="tbl">
+        <table className="tbl applicants">
           <thead><tr><th>Candidate</th><th>Score</th><th>Stage</th><th>Notice</th><th>Resume</th><th></th></tr></thead>
           <tbody>
             {people.map((c) => [

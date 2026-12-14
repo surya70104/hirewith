@@ -8,11 +8,11 @@ from fastapi import Depends, FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, model_validator
 from sqlalchemy import delete, func, select
 
 from . import candidates
-from .core import (DEFAULT_INTRO, DEFAULT_JOURNEY, FORM_KEYS, PLANS, check_password, hash_password, new_id, now, now_ms,
+from .core import (clean, DEFAULT_INTRO, DEFAULT_JOURNEY, FORM_KEYS, PLANS, check_password, hash_password, new_id, now, now_ms,
                    slugify, suggest_intro_details, token_hash)
 from .db import BACKEND, Candidate, Company, Invite, LoginSession, Role
 from .deps import (ApiError, BASE_URL, COOKIE, LOCAL, MAX_AGE, client, database, plan_of, signed_in, throttle)
@@ -37,6 +37,8 @@ def bad_request(_: Request, __: RequestValidationError):
 
 @app.middleware("http")
 async def security_headers(request: Request, call_next):
+    if "\x00" in request.scope["path"]:
+        return JSONResponse({"error": "not found"}, status_code=404)
     response = await call_next(request)
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
@@ -66,24 +68,35 @@ def start_session(db, response: Response, co: Company) -> dict:
     return {"company": public_company(co)}
 
 
-class Register(BaseModel):
+class Body(BaseModel):
+    """Request bodies, without characters the database cannot store. Passwords are left exactly as typed."""
+
+    @model_validator(mode="before")
+    @classmethod
+    def storable(cls, data):
+        if not isinstance(data, dict):
+            return data
+        return {k: v if k in ("password", "old", "next") else clean(v) for k, v in data.items()}
+
+
+class Register(Body):
     name: str = ""
     email: str = ""
     password: str = ""
     invite: str = ""
 
 
-class Login(BaseModel):
+class Login(Body):
     email: str = ""
     password: str = ""
 
 
-class PasswordChange(BaseModel):
+class PasswordChange(Body):
     old: str = ""
     next: str = ""
 
 
-class RoleBody(BaseModel):
+class RoleBody(Body):
     title: str | None = None
     status: str | None = None
     form: dict | None = None

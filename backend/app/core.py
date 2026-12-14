@@ -75,6 +75,17 @@ def suggest_intro_details(form: dict) -> str:
     return "\n".join(lines)
 
 
+def clean(value):
+    """Drop what a database cannot store: NUL characters (common in PDF text) and broken halves of emoji."""
+    if isinstance(value, str):
+        return value.replace("\x00", "").encode("utf-8", "ignore").decode("utf-8")
+    if isinstance(value, dict):
+        return {clean(k): clean(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [clean(v) for v in value]
+    return value
+
+
 def new_id(prefix: str) -> str:
     return prefix + secrets.token_hex(6)
 
