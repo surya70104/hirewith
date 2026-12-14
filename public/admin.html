@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Hirewith admin</title>
+<meta name="robots" content="noindex"><link rel="stylesheet" href="/brand.css"><link rel="icon" href="/logo.svg"></head><body>
+<header class="top"><a class="brand" href="/"><img src="/logo.svg" alt="">Hirewith<small>admin</small></a><span class="sp"></span></header>
+<main>
+<div class="card" id="gate" style="max-width:520px;margin:30px auto"><h3>Admin key</h3><p class="hint">Whhoohh staff only. The key is kept in this tab's memory, never stored.</p><input id="k" type="password" placeholder="HIRING_ADMIN_KEY"><p class="err" id="ke"></p><button class="p" id="go" style="margin-top:8px">Open admin</button></div>
+<div id="app" hidden>
+ <div class="grid g2">
+  <div class="card"><h3>Invite a company</h3><p class="hint">Creates a one-time signup link. Send it by email or WhatsApp. The company lands on the signup form with the code filled in, and starts on the plan you pick.</p>
+   <label>Plan</label><select id="pl"></select><label>Note (who is it for)</label><input id="nt" placeholder="e.g. Levrox"><label>Valid for (days)</label><input id="dy" value="14">
+   <p class="err" id="ie"></p><button class="p" id="mk" style="margin-top:8px">Create invite link</button>
+   <div id="out" class="hint" style="margin-top:12px;word-break:break-all"></div></div>
+  <div class="card"><h3>Companies and billing this month</h3><div id="co" class="hint">…</div></div>
+ </div>
+ <div class="card"><h3>All clients: calendar, next 8 days</h3><p class="hint">Interviews, tasks and suggested legwork across every client. Use "Open workspace" to work inside a client's account (logged in their activity).</p><div id="cal" class="hint">…</div></div>
+ <div class="card"><h3>Access requests</h3><p class="hint">From the Request access form. Create an invite above and send it to them.</p><div id="rq" class="hint">…</div></div>
+ <div class="card"><h3>Invites</h3><div id="iv" class="hint">…</div></div>
+ <div class="card"><h3>WhatsApp alerts to the hiring desk</h3><div id="wa" class="hint">…</div></div>
+ <div class="card"><h3>Plan changes</h3><div id="plg" class="hint">…</div></div>
+</div></main>
+<script>
+const $=s=>document.querySelector(s);let K='';
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+async function a(m,u,b){const r=await fetch('/api/'+u,{method:m,headers:{'Content-Type':'application/json','X-Admin-Key':K},body:b?JSON.stringify(b):undefined});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||r.status);return j}
+$('#go').onclick=async()=>{K=$('#k').value;try{await a('GET','admin/summary');$('#gate').hidden=true;$('#app').hidden=false;load()}catch(e){$('#ke').textContent='Wrong key'}};
+async function load(){
+ const plans=await (await fetch('/api/public/plans')).json();
+ $('#pl').innerHTML=plans.map(p=>`<option value="${p.id}">${esc(p.name)}${p.perHire?' (Rs '+p.perHire+' per hire)':p.price?' (Rs '+p.price+'/mo)':''}</option>`).join('');
+ const sm=await a('GET','admin/summary');
+ $('#co').innerHTML=`<table><tr><th>Company</th><th>Plan</th><th>Roles</th><th>Cands</th><th>Hires</th><th>Due (Rs)</th><th></th></tr>${sm.map(c=>`<tr><td>${esc(c.name)}<br><span class="hint">${esc(c.email)}</span></td><td>${esc(c.planName)}</td><td>${c.used.roles}/${c.limits.roles}</td><td>${c.used.candidates}</td><td>${c.hiresThisMonth}</td><td>${c.dueThisMonthInr.toLocaleString('en-IN')}</td><td><select data-e="${esc(c.email)}">${plans.map(p=>`<option value="${p.id}" ${p.id==c.plan?'selected':''}>${esc(p.name)}</option>`).join('')}</select></td></tr>`).join('')}</table>`;
+ document.querySelectorAll('[data-e]').forEach(s=>s.onchange=async()=>{await a('POST','admin/plan',{email:s.dataset.e,plan:s.value});load()});
+ $('#co').insertAdjacentHTML('beforeend',`<p class="hint" style="margin-top:10px">Open a client's workspace:</p>${sm.map(c=>`<button class="n" data-open="${esc(c.email)}" style="margin:2px">${esc(c.name)}</button>`).join('')}`);
+ document.querySelectorAll('[data-open]').forEach(b=>b.onclick=async()=>{const r=await fetch('/api/admin/open-as',{method:'POST',headers:{'Content-Type':'application/json','X-Admin-Key':K},body:JSON.stringify({email:b.dataset.open,reason:'admin console'})});if(r.ok)location.href='/';else alert('Could not open: '+r.status)});
+ const cal=await a('GET','admin/calendar');const fmt=x=>x.at?new Date(x.at).toLocaleString('en-IN',{weekday:'short',day:'numeric',month:'short',hour:'numeric',minute:'2-digit'}):'no time';
+ $('#cal').innerHTML=cal.length?`<table><tr><th>When</th><th>Client</th><th>What</th><th>Role</th><th>Kind</th></tr>${cal.map(x=>`<tr style="${x.kind==='suggested'?'opacity:.7':''}"><td>${fmt(x)}</td><td>${esc(x.company)}</td><td>${esc(x.title)}${x.link?` · <a href="${esc(x.link)}" target="_blank" rel="noopener">Join</a>`:''}</td><td>${esc(x.role||'')}</td><td>${esc(x.kind)}${x.status?' · '+esc(x.status):''}</td></tr>`).join('')}</table>`:'Nothing scheduled.';
+ const rq=await a('GET','admin/requests');
+ $('#rq').innerHTML=rq.length?`<table><tr><th>When</th><th>Company</th><th>Contact</th><th>Plan</th><th>Roles</th><th>Message</th><th>Consent</th></tr>${rq.map(r=>`<tr><td>${new Date(r.ts).toLocaleString()}</td><td>${esc(r.company)}</td><td>${esc(r.name)}<br><a href="mailto:${esc(r.email)}">${esc(r.email)}</a><br>${esc(r.phone)}</td><td>${esc(r.plan)}</td><td>${esc(r.roles)}</td><td>${esc(r.message)}</td><td>${r.consentEmail?'email ':''}${r.consentWhatsapp?'WhatsApp':''}</td></tr>`).join('')}</table>`:'No requests yet.';
+ const plg=await a('GET','admin/plan-log');
+ $('#plg').innerHTML=plg.length?`<table><tr><th>When</th><th>Company</th><th>From</th><th>To</th></tr>${plg.map(l=>`<tr><td>${new Date(l.ts).toLocaleString()}</td><td>${esc(l.email)}</td><td>${esc(l.from)}</td><td>${esc(l.to)}</td></tr>`).join('')}</table>`:'No plan changes yet.';
+ const al=await a('GET','admin/alerts');
+ $('#wa').innerHTML=(al.configured?`Sending to <b>${esc(al.to)}</b>${al.template?' (template <code>'+esc(al.template)+'</code> outside the 24-hour window)':' (no template set: alerts outside the 24-hour window will fail)'}.`:'<b>Not connected.</b> Set HIRING_WA_TOKEN and HIRING_WA_PHONE_ID on Render (same values as the CRM uses). Alerts are only listed here until then.')
+  +(al.alerts.length?`<table><tr><th>When</th><th>Alert</th><th>Status</th></tr>${al.alerts.slice(0,30).map(x=>`<tr><td>${new Date(x.ts).toLocaleString()}</td><td style="white-space:pre-wrap;max-width:520px">${esc(x.text.slice(0,300))}</td><td>${esc(x.status)}${x.via?' ('+esc(x.via)+')':''}${x.error?'<br>'+esc(x.error):''}</td></tr>`).join('')}</table>`:'<p>No alerts yet.</p>');
+ const iv=await a('GET','admin/invites');
+ $('#iv').innerHTML=iv.length?`<table><tr><th>For</th><th>Plan</th><th>Link</th><th>Status</th></tr>${iv.map(i=>`<tr><td>${esc(i.note)}</td><td>${esc(i.plan)}</td><td style="word-break:break-all">${i.usedBy?'':esc(i.link)}</td><td>${i.usedBy?'used by '+esc(i.usedBy):new Date(i.expires)<new Date()?'expired':'open until '+new Date(i.expires).toLocaleDateString()}</td></tr>`).join('')}</table>`:'No invites yet.';
+}
+$('#mk').onclick=async()=>{try{const i=await a('POST','admin/invites',{plan:$('#pl').value,note:$('#nt').value,days:$('#dy').value});$('#out').innerHTML=`<b>${esc(i.link)}</b><br>Code: ${esc(i.code)}`;load()}catch(e){$('#ie').textContent=e.message}};
+</script></body></html>

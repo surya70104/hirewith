@@ -1,0 +1,594 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hirewith by Whhoohh: hire faster, pay when it works</title><meta name="description" content="Hirewith helps companies source, screen and hire contract and full-time talent with a custom hiring journey, assignments and WhatsApp and email outreach.">
+<meta property="og:type" content="website"><meta property="og:site_name" content="Hirewith by Whhoohh"><meta property="og:title" content="Hirewith: hire the right people, fast. Pay when it works."><meta property="og:description" content="Publish roles to Google Jobs, score applicants, send assignments and message candidates on WhatsApp and email. Free to start, Rs 4,999 only when a hire joins."><meta name="twitter:card" content="summary"><link rel="stylesheet" href="/brand.css"><link rel="icon" href="/logo.svg"><script src="/resume-viewer.js"></script></head><body>
+<header class="top"><a class="brand" href="/"><img src="/logo.svg" alt="">Hirewith<small>by Whhoohh</small></a><span class="sp"></span><a href="/pricing" id="plan"></a><a href="/pricing">Pricing</a><span id="who"></span><button id="out" hidden>Sign out</button></header>
+<div id="app"></div><footer class="f">Hirewith is a product of <a href="https://www.whhoohh.com">Whhoohh Path LLP</a>. Candidate data is processed only for the hiring you start, with consent.<br><a href="/pricing">Pricing</a> · <a href="/#request">Request access</a> · <a href="https://www.whhoohh.com/contact">Contact</a> · <a href="https://www.whhoohh.com/legal/privacy">Privacy</a> · <a href="https://www.whhoohh.com/legal/terms">Terms</a> · <a href="https://www.whhoohh.com/legal/refunds">Refunds</a> · <a href="https://social.whhoohh.com">Whhoohh Social</a></footer>
+<script>
+const $=(s,r=document)=>r.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+async function api(m,u,b){const r=await fetch('/api'+u,{method:m,headers:{'Content-Type':'application/json'},body:b?JSON.stringify(b):undefined});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||r.statusText);return j}
+let ME=null,USAGE=null,ACT=[],BASE='',ROLE=null,CANDS=[],APPLY='',tab='board',pollT=null;
+const FIELDS=[['description','Role description / responsibilities','t'],['mustHave','Must-have skills (comma separated)','i'],['niceToHave','Nice-to-have skills','i'],['minYears','Minimum years of experience','i'],['maxYears','Maximum years (optional: profiles well above this, e.g. heads of department, score lower on experience)','i'],['locations','Locations (comma separated)','i'],['workMode','Work mode (onsite / hybrid / remote)','i'],['salary','Salary range','i'],['headcount','Openings','i'],['hiringManager','Hiring manager','i'],['onBehalfOf','Partner company (if hiring on behalf of one)','i'],['publicName','Public employer name (optional: hides the real company on apply pages, Google Jobs and messages)','i'],['preferredCompanies','Preferred current or past employers (comma separated, adds to score)','i'],['excludeTerms','Deal-breakers (comma separated, e.g. freelancer; lowers score)','i'],['hardRequirements','Hard requirements (one per line; alternatives separated by |, e.g. NISM Series VIII | NISM Series I | CFA). Anyone missing a line scores 30 at most','t'],['knowledgeMin','Knowledge pass mark, % (optional: applicants who answer the questions below and pass fewer than this score 30 at most)','i'],['screeningQuestion','Required questions on the apply page (public; one per line, up to 10). Use them to test real knowledge','t'],['scoreWeights','Score weights (private; how much each part counts, e.g. must 25, knowledge 30, domain 15, experience 10, nice 10, location 5, resume 5). Leave empty for these defaults','i'],['screeningRubric','Answer rubric (private; one line per question above): the ideas a good answer contains, separated by ; with alternative wordings separated by |. Leave a line empty to skip grading that question','t'],['assignmentQuestions','Assignment questions (one per line; leave empty for auto-generated)','t'],['assignmentKeywords','Assignment auto-check keywords (comma separated, optional)','i'],['assignmentDueDays','Assignment due in days','i'],['introDetails','Intro message: details to ask every applicant for (one per line; filled in automatically, edit freely)','t'],['introTemplate','Intro message template ({{firstName}} {{role}} {{company}} {{about}} {{details}} {{nextStep}} {{sender}})','t']];
+
+async function boot(){
+  try{const r=await api('GET','/me');ME=r.company;BASE=r.base;USAGE=r.usage;}catch{ME=null}
+  $('#who').textContent=ME?ME.name:'';$('#plan').textContent=USAGE?`${USAGE.planName} plan · roles ${USAGE.used.roles}/${USAGE.limits.roles} · candidates ${USAGE.used.candidates}/${USAGE.limits.candidates}${USAGE.hiresThisMonth?' · hires this month '+USAGE.hiresThisMonth:''}`:'';$('#out').hidden=!ME;
+  $('#app').className=ME?'wrap':'';ME?roles():authView();
+  // links in WhatsApp alerts: /#role=<id>&tab=qa
+  const h=new URLSearchParams(location.hash.slice(1));if(ME&&h.get('role')){try{await openRole(h.get('role'));if(h.get('tab')){tab=h.get('tab');draw()}}catch{}history.replaceState(null,'',location.pathname)}
+}
+$('#out').onclick=async()=>{await api('POST','/logout',{});boot()};
+
+function authView(){
+  const code=new URLSearchParams(location.search).get('code')||'';
+  $('#app').innerHTML=`<section class="hero"><div class="in"><span class="tag">Hirewith by Whhoohh</span><h1>Hire the right people, <em>fast</em>. Pay when it works.</h1><p>Define your hiring journey once. Hirewith publishes your role to Google Jobs and free portals, scores applicants, sends assignments, and messages candidates on email and WhatsApp, with consent.</p><div class="cta"><a class="btn p" href="#auth">${code?'Create your account':'Sign in or start free'}</a><a class="btn o" href="/pricing">See pricing</a></div></div></section>
+  <div class="steps"><div class="card"><span class="num">1</span><h3>Tell us the role</h3><p class="hint">A short hiring-manager form: skills, experience, location, pay, assignment.</p></div><div class="card"><span class="num">2</span><h3>Find candidates</h3><p class="hint">Apply page on Google Jobs, free portals, and a sourcing copilot you approve.</p></div><div class="card"><span class="num">3</span><h3>Run your journey</h3><p class="hint">One click sends each applicant a personal intro on your WhatsApp or email, asking for exactly what that role needs. Then your stages, assignments and ranked candidates with clear reasons.</p></div><div class="card"><span class="num">4</span><h3>Pay per hire</h3><p class="hint">Free to start. Rs 4,999 only when a hire joins, or a flat monthly plan.</p></div></div>
+  <div class="authbox" id="auth"><div class="grid g2">
+  <div class="card"><h3>Sign in</h3><label>Email</label><input id="le" autocomplete="username"><label>Password</label><input id="lp" type="password" autocomplete="current-password"><p class="err" id="lerr"></p><button class="p" id="lb">Sign in</button></div>
+  <div class="card"><h3>New company account</h3><label>Company name</label><input id="rn"><label>Work email</label><input id="re"><label>Password (8+ characters)</label><input id="rp" type="password" autocomplete="new-password"><label>Invite code</label><input id="ri" value="${esc(code)}" placeholder="hw-xxxxxxxxxxxx"><p class="err" id="rerr"></p><button id="rb" class="${code?'p':''}">Create account</button><p class="hint">Hirewith is invite-only for now. No invite code? <a href="#request">Request access</a> and we reply within one working day.</p></div></div>
+  <div class="card" id="request" style="margin-top:14px"><h3>Request access</h3><p class="hint">Tell us what you are hiring for. We send your invite link by email, usually the same day.</p><div class="grid g2"><div><label>Company</label><input id="qc"></div><div><label>Your name</label><input id="qn"></div><div><label>Work email</label><input id="qe" type="email" autocomplete="email"></div><div><label>WhatsApp / phone (optional)</label><input id="qp" type="tel" placeholder="+91 98765 43210"></div><div><label>Plan you are interested in</label><select id="qpl"><option value="free">Free</option><option value="perhire">Pay per hire</option><option value="growth">Growth</option><option value="agency">Agency</option><option value="">Not sure yet</option></select></div><div><label>Roles to hire (e.g. 3 sales, 1 developer)</label><input id="qr"></div></div><label>Anything else</label><textarea id="qm" rows="3"></textarea>
+  <label style="display:flex;gap:8px;font-weight:400"><input type="checkbox" id="qce" checked style="width:auto;margin-top:4px"> Email me my invite and Hirewith updates</label><label style="display:flex;gap:8px;font-weight:400"><input type="checkbox" id="qcw" style="width:auto;margin-top:4px"> I am happy to be contacted on WhatsApp</label><p class="err" id="qerr"></p><button class="p" id="qb">Request access</button></div></div>`;
+  const pl=new URLSearchParams(location.search).get('plan');if(pl&&$('#qpl').querySelector(`option[value="${pl}"]`))$('#qpl').value=pl;
+  if(location.hash&&document.getElementById(location.hash.slice(1)))setTimeout(()=>document.getElementById(location.hash.slice(1)).scrollIntoView(),0);
+  $('#lb').onclick=async()=>{$('#lerr').textContent='';if(!$('#le').value.trim()||!$('#lp').value){$('#lerr').textContent='Enter your email and password.';return}try{await api('POST','/login',{email:$('#le').value,password:$('#lp').value});boot()}catch(e){$('#lerr').textContent=e.message}};
+  $('#qb').onclick=async()=>{$('#qerr').textContent='';const b={company:$('#qc').value,name:$('#qn').value,email:$('#qe').value,phone:$('#qp').value,plan:$('#qpl').value,roles:$('#qr').value,message:$('#qm').value,consentEmail:$('#qce').checked,consentWhatsapp:$('#qcw').checked};if(!b.company.trim()||!b.name.trim()||!/^\S+@\S+\.\S+$/.test(b.email.trim())){$('#qerr').textContent='Please fill in company, your name and a valid email.';return}$('#qb').disabled=true;try{await api('POST','/public/request-access',b);$('#request').innerHTML='<h3>Thank you</h3><p>We have your request and will email your invite link, usually the same day.</p>'}catch(e){$('#qerr').textContent=e.message;$('#qb').disabled=false}};
+  $('#rb').onclick=async()=>{try{await api('POST','/register',{name:$('#rn').value,email:$('#re').value,password:$('#rp').value,invite:$('#ri').value});history.replaceState(null,'','/');boot()}catch(e){$('#rerr').textContent=e.message}};
+  ['rn','re','rp','ri'].forEach(i=>$('#'+i).addEventListener('keydown',e=>{if(e.key==='Enter')$('#rb').click()}));
+  ['le','lp'].forEach(i=>$('#'+i).addEventListener('keydown',e=>{if(e.key==='Enter')$('#lb').click()}));
+}
+
+async function roles(){
+  clearInterval(pollT);ROLE=null;
+  const rs=await api('GET','/roles');
+  $('#app').innerHTML=`<div class="bar"><h2>Roles</h2><button id="cal">Calendar</button><button id="iv">Interviews</button><button id="ac">Account</button><button id="st">Messaging settings</button><button class="p" id="nr">+ New role</button></div>
+  <div class="grid g3">${rs.map(r=>{const s=r.stats||{};return `<div class="card rc" data-id="${r.id}">
+    <div class="rc-top"><b>${esc(r.title)}</b>${s.newToday?`<span class="badge">${s.newToday} new</span>`:''}${s.waiting?`<span class="badge" style="background:#fbebc8;color:#8a5a00" title="Applied more than 3 days ago and still in the first stage. Move them on or send a polite no.">${s.waiting} waiting 3+ days</span>`:''}</div>
+    <div class="hint">${esc(r.form.locations||'')}${r.form.headcount?` · ${esc(r.form.headcount)} opening${r.form.headcount==1?'':'s'}`:''}${r.status!=='open'?' · <b>closed</b>':''}</div>
+    <div class="rc-stats"><span class="${s.applications?'hot':''}"><b>${s.applications||0}</b> applied</span><span><b>${s.fits||0}</b> verified fit</span><span><b>${s.sourced||0}</b> sourced</span></div>
+  </div>`}).join('')||'<p class="hint">No roles yet. Create one from your hiring-manager form.</p>'}</div>`;
+  document.querySelectorAll('[data-id]').forEach(e=>e.onclick=()=>openRole(e.dataset.id));
+  $('#nr').onclick=newRole;$('#iv').onclick=interviewsView;$('#cal').onclick=()=>calendarView('');$('#st').onclick=settings;$('#ac').onclick=account;
+}
+
+async function newRole(){
+  let TPLS=[];try{TPLS=await api('GET','/role-templates')}catch{}
+  $('#app').innerHTML=`<div class="card" style="max-width:760px"><h2>New role: hiring manager form</h2>${TPLS.length?`<label>Start from a template</label><select id="tpl"><option value="">Blank form</option>${TPLS.map(t=>`<option value="${t.id}">${esc(t.name)}</option>`).join('')}</select><p class="hint">Fills the job description, must-haves, knowledge questions and answer rubric. Edit anything before creating the role.</p>`:''}<label>Job title</label><input id="f_title">${FIELDS.map(([k,l,t])=>`<label>${l}</label>${t=='t'?`<textarea id="f_${k}"></textarea>`:`<input id="f_${k}">`}`).join('')}<p class="err" id="ferr"></p><div class="row"><button id="cx">Cancel</button><button class="p" id="sv">Create role</button></div></div>`;
+  $('#cx').onclick=roles;
+  const tp=$('#tpl');if(tp)tp.onchange=async()=>{if(!tp.value)return;const t=await api('GET','/role-templates/'+tp.value);$('#f_title').value=t.title;FIELDS.forEach(([k])=>{const el=$('#f_'+k);if(el&&t.form[k]!=null)el.value=t.form[k]});touched=true};
+  let touched=false;const det=$('#f_introDetails');det.oninput=()=>touched=true;det.rows=6;$('#f_introTemplate').rows=12;
+  const suggest=async()=>{if(touched)return;const form={};FIELDS.forEach(([k])=>form[k]=$('#f_'+k).value);try{const r=await api('POST','/intro/suggest',{title:$('#f_title').value,form});if(!touched)det.value=r.introDetails;if(!$('#f_introTemplate').value)$('#f_introTemplate').value=r.introTemplate}catch{}};
+  ['title','mustHave','niceToHave','locations','workMode','excludeTerms'].forEach(k=>$('#f_'+k).addEventListener('change',suggest));suggest();
+  $('#sv').onclick=async()=>{try{const form={};FIELDS.forEach(([k])=>form[k]=$('#f_'+k).value);const r=await api('POST','/roles',{title:$('#f_title').value,form});openRole(r.id)}catch(e){$('#ferr').textContent=e.message}};
+}
+
+function settings(){
+  const s=ME.settings||{};
+  $('#app').innerHTML=`<div class="card" style="max-width:640px"><h2>Messaging settings</h2><p class="hint">Without keys, every message is saved to the outbox only (dry run). Email goes through Resend; WhatsApp through the Meta WhatsApp Cloud API (business-initiated messages need approved templates; free text only reaches people who messaged you in the last 24 hours).</p>
+  <label>From email (verified in Resend)</label><input id="s1" value="${esc(s.fromEmail)}"><label>Resend API key</label><input id="s2" value="${esc(s.resendKey)}"><label>WhatsApp access token</label><input id="s3" value="${esc(s.waToken)}"><label>WhatsApp phone number ID</label><input id="s4" value="${esc(s.waPhoneId)}"><p id="sm" class="ok"></p><div class="row"><button id="cx">Back</button><button class="p" id="sv">Save</button></div></div>`;
+  $('#cx').onclick=roles;
+  $('#sv').onclick=async()=>{const r=await api('PUT','/settings',{fromEmail:$('#s1').value,resendKey:$('#s2').value,waToken:$('#s3').value,waPhoneId:$('#s4').value});ME=r.company;$('#sm').textContent='Saved'};
+  zohoCard();
+}
+function zohoCard(){
+  const s=ME.settings||{},on=!!s.zohoFrom,box=document.createElement('div');box.className='card';box.style.maxWidth='640px';
+  box.innerHTML=on?`<h2>Email from your Zoho mailbox</h2><p class="ok">Connected. Candidate emails are sent from <b>${esc(s.zohoFrom)}</b> (Zoho ${esc(s.zohoDc)}) and appear in that mailbox's Sent folder. Replies come to the same inbox.</p><label>Send a test to</label><input id="zt" value="${esc(s.zohoFrom)}"><p id="zm"></p><div class="row"><button id="zd">Disconnect</button><button class="p" id="zs">Send test email</button></div>`
+  :`<h2>Email from your Zoho mailbox</h2><p class="hint">Send candidate emails from your own address (for example rs@whhoohh.com) through the Zoho Mail API. Takes about three minutes, once.</p>
+  <ol class="hint" style="padding-left:18px"><li>Open <a href="https://api-console.zoho.in" target="_blank" rel="noopener">api-console.zoho.in</a> (use the .com / .eu console if your Zoho account is there), signed in as the mailbox owner.</li><li><b>Add Client</b> → <b>Self Client</b> → Create. Copy the <b>Client ID</b> and <b>Client Secret</b> below.</li><li>Open the <b>Generate Code</b> tab. Scope: <code>ZohoMail.messages.CREATE,ZohoMail.accounts.READ</code>. Time duration: 10 minutes. Description: Hirewith. Click Create and copy the code.</li><li>Paste it below and click Connect within the 10 minutes. The code works once.</li></ol>
+  <label>Send emails from</label><input id="zf" value="${esc(s.fromEmail||ME.email)}" placeholder="rs@whhoohh.com"><label>Zoho data centre</label><select id="zdc">${['in','com','eu','com.au','jp','ca','sa','uk'].map(d=>`<option value="${d}">zoho.${d}</option>`).join('')}</select><label>Client ID</label><input id="zi" autocomplete="off"><label>Client Secret</label><input id="zk" type="password" autocomplete="off"><label>Grant code</label><input id="zc" autocomplete="off"><p id="zm"></p><button class="p" id="zgo">Connect Zoho Mail</button>`;
+  $('#app').appendChild(box);
+  const msg=(t,ok)=>{const m=$('#zm',box);m.className=ok?'ok':'err';m.textContent=t};
+  if(on){$('#zs',box).onclick=async()=>{try{const r=await api('POST','/settings/zoho/test',{to:$('#zt',box).value});msg('Sent to '+r.to+'. Check that inbox.',1)}catch(e){msg(e.message)}};
+    $('#zd',box).onclick=async()=>{if(!confirm('Disconnect Zoho Mail? Emails will go back to the outbox only.'))return;ME=(await api('DELETE','/settings/zoho')).company;box.remove();zohoCard()};return}
+  $('#zgo',box).onclick=async()=>{$('#zgo',box).disabled=true;try{ME=(await api('POST','/settings/zoho',{from:$('#zf',box).value,dc:$('#zdc',box).value,clientId:$('#zi',box).value,clientSecret:$('#zk',box).value,code:$('#zc',box).value})).company;box.remove();zohoCard()}catch(e){msg(e.message);$('#zgo',box).disabled=false}};
+}
+
+let VIEW={filter:'all',q:'',sort:'score',hideNotFit:true,kw:[]};
+const VERDICT={fit:['verified fit','v-fit'],maybe:['maybe','v-maybe'],'not-fit':['not a fit','v-no']};
+const isApp=c=>!c.sourced;
+const fmtPhone=p=>{const m=/^\+91(\d{5})(\d{5})$/.exec(String(p||'').replace(/\s/g,''));return m?`+91 ${m[1]} ${m[2]}`:String(p||'')};
+const waNum=p=>{let d=String(p||'').replace(/\D/g,'').replace(/^0+/,'');if(d.length===10)d='91'+d;return d.length>=11?d:''};
+const providerOn=()=>{const st=(ME&&ME.settings)||{};return !!(st.waToken||st.resendKey||st.zohoFrom)};
+const vPill=c=>c.verdict&&VERDICT[c.verdict]?`<span class="pill ${VERDICT[c.verdict][1]}">${VERDICT[c.verdict][0]}</span>`:'';
+const LI_TXT={invited:'LinkedIn: invited',accepted:'LinkedIn: accepted, greet',greeted:'LinkedIn: greeted',replied:'LinkedIn: replied',declined:'LinkedIn: not interested',withdrawn:'LinkedIn: withdrawn'};
+const ago=t=>{const d=Math.floor((Date.now()-new Date(t))/864e5);return d<1?'today':d+'d'};
+const liPill=c=>{const l=c.li||{};if(!c.liProfile||!l.state||l.state==='none')return '';const t=l[l.state+'At'];return `<span class="pill li-${l.state}" title="${t?new Date(t).toLocaleString():''}">${LI_TXT[l.state]}${l.state==='invited'&&t?' '+ago(t):''}</span>`};
+const talkPill=c=>c.brief?'<span class="pill v-fit">brief</span>':c.talk&&c.talk.submittedAt?'<span class="pill li-accepted">story in</span>':'';
+const srcPill=c=>isApp(c)?'<span class="pill src-app">applied</span>':'<span class="pill">sourced</span>';
+const profileLink=c=>c.profileUrl&&/^https?:\/\//.test(c.profileUrl)?`<a href="${esc(c.profileUrl)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">profile ↗</a>`:'';
+// One click: open the recruiter's own WhatsApp (or email) with this applicant's intro filled in, then log it.
+function introBtn(c,cls=''){
+  if(!c.intro)return c.sourced&&!c.outreachOk?'<span class="hint">approve first</span>':'';
+  const ch=c.waNumber?'whatsapp':c.email?'email':'';if(!ch)return '<span class="hint">no phone or email</span>';
+  const done=c.introSentAt?` title="Intro sent ${new Date(c.introSentAt).toLocaleString()}. Click to send again."`:' title="Open your own '+(ch=='whatsapp'?'WhatsApp':'email')+' with the intro filled in"';
+  return `<button class="n ${c.introSentAt?'':'p'} ${cls}" data-intro="${c.id}" data-ch="${ch}"${done}>${c.introSentAt?'✓ Intro sent':(ch=='whatsapp'?'WhatsApp intro':'Email intro')}</button>`;
+}
+async function sendIntro(cid,ch,after){
+  const c=CANDS.find(x=>x.id===cid);if(!c||!c.intro)return;
+  if(c.introSentAt&&!confirm(`Intro already sent to ${c.name} on ${new Date(c.introSentAt).toLocaleDateString()}. Send again?`))return;
+  if(ch==='whatsapp')window.open('https://wa.me/'+c.waNumber+'?text='+encodeURIComponent(c.intro),'_blank','noopener');
+  else window.open('mailto:'+encodeURIComponent(c.email)+'?subject='+encodeURIComponent(ROLE.title)+'&body='+encodeURIComponent(c.intro),'_blank');
+  try{const r=await api('POST',`/candidates/${cid}/intro`,{channel:ch});Object.assign(c,r)}catch(e){alert(e.message)}
+  after&&after();
+}
+const bindIntro=(root,after)=>root.querySelectorAll('[data-intro]').forEach(b=>b.onclick=e=>{e.stopPropagation();sendIntro(b.dataset.intro,b.dataset.ch,after)});
+fetch('/api/wa/status').then(r=>r.ok?r.json():{}).then(j=>{window.WAOK=!!j.configured}).catch(()=>{});
+// Interviews: one table for today and the coming days, across all roles.
+// Calendar: interviews, tasks (portals, reviews, prep, client work) and suggested legwork, by week; all roles or one.
+async function calendarView(roleId){
+  if(roleId!==undefined)window.CALROLE=roleId;const rid=window.CALROLE||'';
+  const ws=new Date(window.CALWEEK||Date.now());ws.setHours(0,0,0,0);ws.setDate(ws.getDate()-((ws.getDay()+6)%7));
+  const we=new Date(ws.getTime()+7*864e5);
+  const d=await api('GET',`/calendar?from=${ws.toISOString()}&to=${we.toISOString()}${rid?'&roleId='+rid:''}`);
+  const days=[...Array(7)].map((_,i)=>new Date(ws.getTime()+i*864e5)),same=(a,b)=>a.toDateString()===b.toDateString();
+  const tm=x=>x.at?new Date(x.at).toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit'}):'';
+  const col={interview:'var(--gold)',task:'var(--mint)',suggested:'#98a2b3'};
+  const types={portal:'Portal time',review:'Review applicants','interview-prep':'Interview prep',prep:'Prep',client:'Client work',followup:'Follow-up',sourcing:'Sourcing',other:'Other'};
+  const item=(x,i)=>`<div class="cc" style="cursor:default;padding:6px 8px;margin:4px 0;border-left:4px solid ${col[x.kind]};${x.kind==='suggested'?'border-style:dashed;opacity:.85':''}${x.status==='done'?';opacity:.55;text-decoration:line-through':''}">${x.kind==='task'?`<input type="checkbox" data-done="${x.id}" ${x.status==='done'?'checked':''} style="width:auto;margin-right:4px">`:''}<b>${tm(x)}</b> ${esc(x.title)}<div class="hint">${x.kind==='interview'?(x.mode==='online'?(x.link?`<a href="${esc(x.link)}" target="_blank" rel="noopener">Join</a>`:'online'):'in person')+' · '+esc(x.status):esc(types[x.type]||x.type||'')}${x.minutes&&x.kind!=='interview'?' · '+x.minutes+' min':''}${x.role&&!rid?' · '+esc(x.role):''}</div>${x.kind==='suggested'?`<button class="n" data-add="${i}" style="margin-top:4px">+ Add to calendar</button>`:''}${x.kind==='task'?`<button class="n" data-del="${x.id}" title="Delete" style="float:right;padding:0 6px">×</button>`:''}</div>`;
+  const all=d.items;
+  $('#app').innerHTML=`<div class="bar"><h2>Calendar</h2><button id="cb">← Roles</button><button id="civ">Interviews</button><select id="cr" style="max-width:320px"><option value="">All roles</option>${d.roles.map(r=>`<option value="${r.id}" ${r.id===rid?'selected':''}>${esc(r.title)}${r.status==='closed'?' (closed)':''}</option>`).join('')}</select></div>`+
+  `<p class="hint">Interviews (gold), your tasks (green, tick when done) and suggested legwork for today (grey, dashed): new applicants to review, interview prep, questions to answer, roles that need sourcing, LinkedIn time. Add your own: portal time, client calls, follow-ups.</p>`+
+  `<div class="row" style="gap:8px;margin:8px 0;align-items:center"><button id="cp">← Previous week</button><b>Week of ${ws.toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'})}</b><button id="cn">Next week →</button><button id="ct">This week</button></div>`+
+  `<div style="display:grid;grid-template-columns:repeat(7,minmax(160px,1fr));gap:8px;overflow-x:auto">${days.map(dy=>`<div class="card" style="margin:0;${same(dy,new Date())?'border:2px solid var(--gold)':''}"><h4 style="margin:0 0 6px">${dy.toLocaleDateString('en-IN',{weekday:'short',day:'numeric',month:'short'})}</h4>${all.map((x,i)=>[x,i]).filter(([x])=>x.at&&same(new Date(x.at),dy)).map(([x,i])=>item(x,i)).join('')||'<p class="hint">Free</p>'}</div>`).join('')}</div>`+
+  `${all.some(x=>!x.at)?`<div class="card"><h3>No time set</h3>${all.map((x,i)=>[x,i]).filter(([x])=>!x.at).map(([x,i])=>item(x,i)).join('')}</div>`:''}`+
+  `<div class="card" style="max-width:640px"><h3>Add to the calendar</h3><label>What</label><input id="kt" placeholder="e.g. Naukri Resdex search: NISM VIII dealers"><div class="row" style="gap:8px"><div style="flex:1"><label>Type</label><select id="ky">${Object.entries(types).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select></div><div style="flex:1"><label>When</label><input type="datetime-local" id="ka"></div><div style="width:110px"><label>Minutes</label><input id="km" type="number" value="30"></div></div><label>Role (optional)</label><select id="kr"><option value="">General / client work</option>${d.roles.filter(r=>r.status!=='closed').map(r=>`<option value="${r.id}" ${r.id===rid?'selected':''}>${esc(r.title)}</option>`).join('')}</select><label>Notes</label><textarea id="kn" rows="2"></textarea><p class="err" id="ke"></p><button class="p" id="ks">Add</button></div>`;
+  $('#cb').onclick=roles;$('#civ').onclick=interviewsView;$('#cr').onchange=()=>calendarView($('#cr').value);
+  $('#cp').onclick=()=>{window.CALWEEK=ws.getTime()-7*864e5;calendarView()};$('#cn').onclick=()=>{window.CALWEEK=ws.getTime()+7*864e5;calendarView()};$('#ct').onclick=()=>{window.CALWEEK=0;calendarView()};
+  document.querySelectorAll('[data-done]').forEach(b=>b.onchange=async()=>{await api('PUT','/tasks/'+b.dataset.done,{status:b.checked?'done':'open'});calendarView()});
+  document.querySelectorAll('[data-del]').forEach(b=>b.onclick=async()=>{if(confirm('Delete this task?')){await api('DELETE','/tasks/'+b.dataset.del);calendarView()}});
+  document.querySelectorAll('[data-add]').forEach(b=>b.onclick=async()=>{const x=all[+b.dataset.add];await api('POST','/tasks',{title:x.title,type:x.type,at:x.at,minutes:x.minutes,roleId:x.roleId});calendarView()});
+  $('#ks').onclick=async()=>{const t=$('#kt').value.trim();if(!t){$('#ke').textContent='Say what the task is.';return}const a=$('#ka').value;await api('POST','/tasks',{title:t,type:$('#ky').value,at:a?new Date(a).toISOString():'',minutes:+$('#km').value||30,roleId:$('#kr').value,notes:$('#kn').value});calendarView()};
+}
+async function interviewsView(){
+  const rows=await api('GET','/interviews?days=42');
+  const day=r=>r.at?new Date(r.at).toLocaleDateString('en-IN',{weekday:'short',day:'numeric',month:'short'}):'To be confirmed';
+  const tm=r=>r.at?new Date(r.at).toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit'}):'—';
+  const groups={};rows.forEach(r=>{(groups[day(r)]=groups[day(r)]||[]).push(r)});
+  const st=['scheduled','tbd','done','no-show','cancelled','rescheduled'];
+  const mode=window.IVMODE||'list';
+  const head=`<div class="bar"><h2>Interviews</h2><button id="ivb">← Roles</button><button id="ivl" class="${mode=='list'?'p':''}">List</button><button id="ivw" class="${mode=='week'?'p':''}">Week</button><button id="ivc">Full calendar</button><button id="ivf">Add to Google Calendar</button></div><div class="hint" id="ivfm"></div>`;
+  const bindHead=()=>{$('#ivb').onclick=roles;$('#ivc').onclick=()=>calendarView('');$('#ivl').onclick=()=>{window.IVMODE='list';interviewsView()};$('#ivw').onclick=()=>{window.IVMODE='week';interviewsView()};$('#ivf').onclick=async()=>{const f=await api('GET','/interviews/feed');$('#ivfm').innerHTML=`<div class="card"><b>Your interview calendar feed.</b> Subscribe once and every interview scheduled in Hirewith appears in your calendar (Google refreshes subscribed calendars every few hours, so a brand-new interview can take a while to show). <p><a class="btn p" href="${esc(f.google)}" target="_blank" rel="noopener">Open in Google Calendar</a></p><p class="hint">Outlook or Apple Calendar: subscribe to this URL. Keep it private.</p><input readonly value="${esc(f.url)}" style="width:100%"></div>`}};
+  if(mode==='week'){
+    const ws=new Date(window.IVWEEK||Date.now());ws.setHours(0,0,0,0);ws.setDate(ws.getDate()-((ws.getDay()+6)%7));
+    const days=[...Array(7)].map((_,i)=>new Date(ws.getTime()+i*864e5)),same=(a,b)=>a.toDateString()===b.toDateString();
+    const card=r=>`<div class="cc" style="cursor:default;padding:6px 8px;margin:4px 0"><b>${tm(r)}</b> <a href="#role=${r.role.id}" data-open="${r.role.id}">${esc(r.candidate.name)}</a><div class="hint">${esc(r.role.title)} · ${r.mode==='online'?(r.link?`<a href="${esc(r.link)}" target="_blank" rel="noopener">Join</a>`:'online'):'in person'} · ${esc(r.status)}${r.rating?' · '+r.rating+'/5':''}</div></div>`;
+    $('#app').innerHTML=head+`<div class="row" style="gap:8px;margin:8px 0;align-items:center"><button id="ivp">← Previous week</button><b>Week of ${ws.toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'})}</b><button id="ivn">Next week →</button><button id="ivt">This week</button></div><div style="display:grid;grid-template-columns:repeat(7,minmax(150px,1fr));gap:8px;overflow-x:auto">${days.map(d=>`<div class="card" style="margin:0;${same(d,new Date())?'border:2px solid var(--gold)':''}"><h4 style="margin:0 0 6px">${d.toLocaleDateString('en-IN',{weekday:'short',day:'numeric',month:'short'})}</h4>${rows.filter(r=>r.at&&same(new Date(r.at),d)).map(card).join('')||'<p class="hint">No interviews</p>'}</div>`).join('')}</div>${rows.some(r=>!r.at)?`<div class="card"><h3>Time to be confirmed</h3>${rows.filter(r=>!r.at).map(card).join('')}</div>`:''}`;
+    bindHead();document.querySelectorAll('[data-open]').forEach(a=>a.onclick=e=>{e.preventDefault();openRole(a.dataset.open)});
+    $('#ivp').onclick=()=>{window.IVWEEK=ws.getTime()-7*864e5;interviewsView()};$('#ivn').onclick=()=>{window.IVWEEK=ws.getTime()+7*864e5;interviewsView()};$('#ivt').onclick=()=>{window.IVWEEK=0;interviewsView()};
+    return;
+  }
+  $('#app').innerHTML=head+`<p class="hint">Times are your local time (IST). Rate each interview 1-5 and add notes right after the call; they stay on the candidate. Schedule new interviews from a candidate's panel.</p>`+
+  (rows.length?Object.entries(groups).map(([d,rs])=>`<div class="card"><h3>${esc(d)} <span class="pill">${rs.length}</span></h3><div style="overflow-x:auto"><table class="ivt" style="width:100%;border-collapse:collapse"><tr><th>Time</th><th>Candidate</th><th>Role</th><th>Mode</th><th>Status</th><th>Rating</th><th>Notes</th><th></th></tr>${rs.map(r=>`<tr data-c="${r.candidate.id}" data-i="${r.id}"><td><b>${tm(r)}</b></td><td><a href="#role=${r.role.id}" data-open="${r.role.id}">${esc(r.candidate.name)}</a><div class="hint">score ${r.candidate.score}${r.candidate.hasResume?' · CV':' · no CV'}${r.interviewer?' · '+esc(r.interviewer):''}</div></td><td>${esc(r.role.title)}</td><td>${r.mode==='online'?(r.link?`<a href="${esc(r.link)}" target="_blank" rel="noopener">Join</a>`:'online · <span class="err">no link</span>'):'in person'}</td><td><select data-f="status">${st.map(x=>`<option ${x===r.status?'selected':''}>${x}</option>`).join('')}</select></td><td><select data-f="rating"><option value="">–</option>${[1,2,3,4,5].map(n=>`<option ${n===r.rating?'selected':''}>${n}</option>`).join('')}</select></td><td><textarea data-f="notes" rows="2" style="min-width:180px">${esc(r.notes||'')}</textarea></td><td style="white-space:nowrap">${r.candidate.waNumber?`<button class="n" data-wa>WhatsApp</button>`:''}${r.gcal?` <a class="btn n" href="${esc(r.gcal)}" target="_blank" rel="noopener" title="Opens Google Calendar prefilled; add Google Meet and save to email the invite">Calendar</a>`:''} <button class="n" data-edit>Edit</button></td></tr>`).join('')}</table></div></div>`).join(''):'<div class="card"><p class="hint">No interviews yet. Open a candidate and use "Schedule interview".</p></div>');
+  bindHead();
+  document.querySelectorAll('[data-open]').forEach(a=>a.onclick=e=>{e.preventDefault();openRole(a.dataset.open)});
+  document.querySelectorAll('tr[data-i]').forEach(tr=>{const u=`/candidates/${tr.dataset.c}/interviews/${tr.dataset.i}`;
+    tr.querySelectorAll('[data-f]').forEach(el=>el.onchange=()=>api('PUT',u,{[el.dataset.f]:el.value}));
+    const w=tr.querySelector('[data-wa]');if(w)w.onclick=async()=>{const r=rows.find(x=>x.id===tr.dataset.i);const m=await api('GET',u+'/message');window.open(`https://web.whatsapp.com/send?phone=${r.candidate.waNumber}&text=${encodeURIComponent(m.text)}`,'_blank')};
+    tr.querySelector('[data-edit]').onclick=async()=>{const r=rows.find(x=>x.id===tr.dataset.i);const cur=r.at?new Date(new Date(r.at).getTime()-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,16):'';const at=prompt('Date and time (YYYY-MM-DDTHH:MM, your local time). Empty = to be confirmed:',cur);if(at===null)return;const link=prompt('Meeting link (Google Meet etc.), empty for in person:',r.link||'');if(link===null)return;await api('PUT',u,{at:at?new Date(at).toISOString():'',link,mode:link?'online':r.mode});interviewsView()};
+  });
+}
+async function openRole(id,keep){
+  const r=await api('GET','/roles/'+id);ROLE=r.role;CANDS=r.candidates;APPLY=r.applyUrl;ACT=r.activity||[];
+  if(!keep){tab='candidates';VIEW={filter:CANDS.some(isApp)?'applied':'all',q:'',sort:'score',hideNotFit:true,kw:[]}}draw();
+}
+const TABS=[['candidates','Candidates'],['board','Pipeline'],['outreach','Outreach'],['qa','Q&A'],['linkedin','LinkedIn'],['activity','Activity'],['portals','Post & share'],['sourcing','Sourcing agent'],['import','Import'],['requirements','Requirements'],['journey','Journey'],['outbox','Messages']];
+function draw(){
+  const apps=CANDS.filter(isApp).length,fits=CANDS.filter(c=>c.verdict=='fit').length,appr=CANDS.filter(c=>c.sourced&&!c.outreachOk).length,asg=CANDS.filter(c=>c.assignment&&c.assignment.answers).length;
+  $('#app').innerHTML=`<div class="bar"><button id="bk">← Roles</button><h2>${esc(ROLE.title)}${ROLE.status!=='open'?' <span class="pill">closed</span>':''}</h2></div>
+  <div class="stats">
+    <div class="stat ${apps?'hot':''}" data-f="applied"><b>${apps}</b><span>Applications</span></div>
+    <div class="stat" data-f="fit"><b>${fits}</b><span>Verified fit</span></div>
+    <div class="stat" data-f="sourced"><b>${CANDS.length-apps}</b><span>Sourced</span></div>
+    <div class="stat" data-f="approval"><b>${appr}</b><span>Need approval</span></div>
+    <div class="stat" data-f="assignment"><b>${asg}</b><span>Assignments in</span></div>
+    <div class="stat link"><span>Apply link</span><div class="row"><input readonly value="${esc(APPLY)}" id="apl"><button class="n" id="cp">Copy</button></div></div>
+  </div>
+  <div class="tabs">${TABS.map(([t,l])=>`<button class="${t==tab?'on':''}" data-t="${t}">${l}</button>`).join('')}</div><div id="tb"></div>`;
+  $('#bk').onclick=roles;
+  $('#cp').onclick=()=>{navigator.clipboard.writeText(APPLY);$('#cp').textContent='Copied'};
+  document.querySelectorAll('.stat[data-f]').forEach(s=>s.onclick=()=>{VIEW.filter=s.dataset.f;VIEW.hideNotFit=s.dataset.f!=='all';tab='candidates';draw()});
+  document.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{tab=b.dataset.t;draw()});
+  ({candidates,board,portals,activity,requirements,journey,sourcing,outreach,qa,linkedin,import:imp,outbox})[tab]();
+}
+const candHay=c=>[c.name,c.headline,c.title,c.location,c.verdictNote,(c.skills||[]).join(' '),(c.keywords||[]).join(' '),c.text,c.resumeText].join(' ').toLowerCase();
+// where the search matched, when it is only inside the resume: a short snippet for the row
+function resumeHit(c){const q=VIEW.q.trim().toLowerCase();if(!q||!c.resumeText)return '';const plain=[c.name,c.headline,c.title,c.location].join(' ').toLowerCase();if(plain.includes(q))return '';const t=c.resumeText,i=t.toLowerCase().indexOf(q);if(i<0)return '';const a=Math.max(0,i-40),b=Math.min(t.length,i+q.length+40);return `<div class="match">in resume: ${a?'…':''}${esc(t.slice(a,i))}<mark>${esc(t.slice(i,i+q.length))}</mark>${esc(t.slice(i+q.length,b))}${b<t.length?'…':''}</div>`}
+function visibleCands(){
+  const q=VIEW.q.toLowerCase();
+  let cs=CANDS.filter(c=>{
+    if(VIEW.hideNotFit&&c.verdict==='not-fit'&&VIEW.filter!=='notfit')return false;
+    if(VIEW.filter==='applied'&&!isApp(c))return false;
+    if(VIEW.filter==='sourced'&&isApp(c))return false;
+    if(VIEW.filter==='fit'&&c.verdict!=='fit')return false;
+    if(VIEW.filter==='maybe'&&c.verdict!=='maybe')return false;
+    if(VIEW.filter==='notfit'&&c.verdict!=='not-fit')return false;
+    if(VIEW.filter==='approval'&&!(c.sourced&&!c.outreachOk))return false;
+    if(VIEW.filter==='liacc'&&(c.li||{}).state!=='accepted')return false;
+    if(VIEW.filter==='liinv'&&(c.li||{}).state!=='invited')return false;
+    if(VIEW.filter==='assignment'&&!(c.assignment&&c.assignment.answers))return false;
+    if(VIEW.kw.length&&!VIEW.kw.every(k=>(c.keywords||[]).some(x=>x.toLowerCase()===k)))return false;
+    if(q&&!q.split(/\s+/).every(w=>candHay(c).includes(w)))return false;
+    return true});
+  const by={score:(a,b)=>b.score-a.score,newest:(a,b)=>new Date(b.createdAt)-new Date(a.createdAt),name:(a,b)=>a.name.localeCompare(b.name),stage:(a,b)=>ROLE.journey.findIndex(s=>s.id==b.stageId)-ROLE.journey.findIndex(s=>s.id==a.stageId)};
+  return cs.sort(by[VIEW.sort]||by.score);
+}
+function candidates(){
+  const F=[['all','All'],['applied','Applications'],['fit','Verified fit'],['maybe','Maybe'],['sourced','Sourced'],['approval','Need approval'],['liacc','LinkedIn: to greet'],['liinv','LinkedIn: invited'],['notfit','Not a fit']];
+  const allKw={};CANDS.forEach(c=>(c.keywords||[]).forEach(k=>{const l=k.toLowerCase();allKw[l]=allKw[l]||{k,n:0};allKw[l].n++}));
+  VIEW.kw=VIEW.kw.filter(k=>allKw[k]);
+  const cs=visibleCands();
+  const unindexed=CANDS.filter(c=>c.resume&&c.resume.kind==='pdf'&&!c.resumeText);
+  $('#tb').innerHTML=`<div class="toolbar">
+    <input id="q" placeholder="Search name, skill, location or anything in resumes" value="${esc(VIEW.q)}">
+    <div class="chips">${F.map(([k,l])=>`<button class="chip ${VIEW.filter==k?'on':''}" data-fl="${k}">${l}</button>`).join('')}</div>
+    <select id="so" style="width:auto"><option value="score">Best score</option><option value="newest">Newest</option><option value="stage">Furthest stage</option><option value="name">Name</option></select>
+    <button class="p n" id="rvw" title="Applicant list, resume tabs and side-by-side compare">Review resumes</button>
+    <button class="n" id="itk" title="Email applicants an invitation to the hiring-team conversation">✉ Invite to conversation</button>
+  </div>
+  ${Object.keys(allKw).length?`<div class="kwbar"><span class="hint">Saved keywords:</span>${Object.entries(allKw).sort((a,b)=>b[1].n-a[1].n).map(([l,o])=>`<button class="chip ${VIEW.kw.includes(l)?'on':''}" data-kw="${esc(l)}">${esc(o.k)} <small>${o.n}</small></button>`).join('')}${VIEW.kw.length?'<button class="chip" id="kwclr">Clear</button>':''}</div>`:''}
+  ${unindexed.length?`<p class="hint" id="ixp">${unindexed.length} PDF resume${unindexed.length>1?'s are':' is'} not searchable yet. <button class="n" id="ix">Make them searchable</button></p>`:''}
+  ${cs.length?`<table class="tbl"><thead><tr><th>Candidate</th><th>Score</th><th>Status</th><th>Stage</th><th>Notice</th><th>Intro</th><th></th></tr></thead><tbody>
+  ${cs.map(c=>`<tr data-c="${c.id}" class="${c.verdict=='not-fit'?'dim':''}">
+    <td><div class="nm">${esc(c.name)}</div><div class="hd clamp1">${esc(c.headline||c.title||'')}</div><div class="hint">${esc(c.location||'')}</div>${(c.keywords||[]).length?`<div class="kw" style="margin-top:4px">${c.keywords.slice(0,4).map(k=>`<span class="chip" style="font-size:11px;padding:1px 7px">${esc(k)}</span>`).join('')}${c.keywords.length>4?`<span class="hint">+${c.keywords.length-4}</span>`:''}</div>`:''}${resumeHit(c)}</td>
+    <td><div class="scbar"><span style="width:${Math.max(4,c.score)}%"></span></div><small>${c.score}</small></td>
+    <td>${srcPill(c)} ${vPill(c)} ${liPill(c)} ${talkPill(c)}${c.sourced&&!c.outreachOk?' <span class="pill">needs approval</span>':''}${c.outreachSent?' <span class="pill">contacted</span>':''}${c.resume||c.resumeUrl?' <span class="pill v-fit">CV</span>':''}</td>
+    <td>${esc(stageName(c.stageId))}${c.assignment?.answers?'<div class="hint">assignment in</div>':''}</td>
+    <td>${esc(c.notice||'')}</td>
+    <td>${introBtn(c)}</td>
+    <td>${profileLink(c)}</td></tr>`).join('')}</tbody></table>`
+  :`<div class="empty">${VIEW.filter==='applied'?'No applications yet. Share the apply link above, or see <b>Post & share</b>.':'No candidates match.'}</div>`}
+  <p class="hint">${cs.length} shown of ${CANDS.length}. ${VIEW.hideNotFit&&VIEW.filter!=='notfit'?'"Not a fit" is hidden.':''}</p>`;
+  $('#so').value=VIEW.sort;
+  $('#so').onchange=e=>{VIEW.sort=e.target.value;candidates()};
+  const qi=$('#q');qi.oninput=e=>{VIEW.q=e.target.value;const pos=e.target.selectionStart;candidates();const n=$('#q');n.focus();n.setSelectionRange(pos,pos)};
+  document.querySelectorAll('[data-fl]').forEach(b=>b.onclick=()=>{VIEW.filter=b.dataset.fl;candidates()});
+  $('#itk').onclick=inviteTalk;
+  $('#rvw').onclick=()=>{const v=visibleCands(),f=v.find(c=>c.resume)||v[0];f?wsOpen(f.id):wsShell()};
+  document.querySelectorAll('[data-kw]').forEach(b=>b.onclick=()=>{const k=b.dataset.kw;VIEW.kw=VIEW.kw.includes(k)?VIEW.kw.filter(x=>x!==k):[...VIEW.kw,k];candidates()});
+  const kc=$('#kwclr');if(kc)kc.onclick=()=>{VIEW.kw=[];candidates()};
+  const ix=$('#ix');if(ix)ix.onclick=async()=>{ix.disabled=true;let n=0;for(const c of unindexed){ix.textContent=`Reading ${++n} of ${unindexed.length}…`;try{c.resumeText=await ResumeViewer.indexPdf(c.id)}catch(e){}}candidates()};
+  document.querySelectorAll('tr[data-c]').forEach(r=>r.onclick=()=>cand(r.dataset.c,visibleCands().map(c=>c.id)));
+  bindIntro($('#tb'),candidates);
+}
+const stageName=id=>ROLE.journey.find(s=>s.id==id)?.name||id;
+function board(){
+  const cs=visibleCands();
+  $('#tb').innerHTML=`<p class="hint">Showing ${cs.length} candidates (same filters as the Candidates list${VIEW.hideNotFit?', not-a-fit hidden':''}). Click a card to open it.</p><div class="board">${ROLE.journey.map(s=>{const col=cs.filter(c=>c.stageId==s.id);return `<div class="col ${col.length?'':'empty-col'}"><h4>${esc(s.name)} <span>${col.length}</span></h4>${col.map(c=>`<div class="cc" data-c="${c.id}"><div class="cc-top"><b>${esc(c.name)}</b><span class="sc">${c.score}</span></div><div class="hd clamp2">${esc(c.headline||c.title||'')}</div><div class="cc-pills">${srcPill(c)}${vPill(c)}</div></div>`).join('')}</div>`}).join('')}</div>`;
+  document.querySelectorAll('.cc[data-c]').forEach(e=>e.onclick=()=>cand(e.dataset.c,cs.map(c=>c.id)));
+}
+// ---------- review workspace: applicants | resume tabs (side by side to compare) | details ----------
+const WS={tabs:[],active:null,mru:[],split:false,rail:true,info:true,sel:[]};let WSV={};
+function cand(cid){wsOpen(cid)}
+function wsOpen(cid){
+  if(!WS.tabs.includes(cid)){WS.tabs.push(cid);if(WS.tabs.length>8){const drop=WS.tabs.find(t=>t!==cid&&!WS.mru.slice(0,3).includes(t));WS.tabs=WS.tabs.filter(t=>t!==drop)}}
+  wsFocus(cid);if($('#ws'))wsDraw();else wsShell();
+}
+// Compare gives the resumes the room: the details panel tucks away and comes back when Compare ends
+function wsSplit(on){if(on===WS.split)return;WS.split=on;if(on){WS.infoBefore=WS.info;WS.info=false}else if(WS.infoBefore!=null){WS.info=WS.infoBefore;WS.infoBefore=null}}
+function wsFocus(cid){WS.active=cid;WS.mru=[cid,...WS.mru.filter(x=>x!==cid&&WS.tabs.includes(x))]}
+const wsC=id=>CANDS.find(c=>c.id===id);
+const wsShown=()=>WS.split?WS.mru.filter(id=>WS.tabs.includes(id)).slice(0,3).sort((a,b)=>WS.tabs.indexOf(a)-WS.tabs.indexOf(b)):[WS.active].filter(Boolean);
+function wsShell(){
+  if(innerWidth<1100)WS.info=false;if(innerWidth<760)WS.rail=false;
+  const w=document.createElement('div');w.id='ws';
+  w.innerHTML=`<header class="ws-top"><button class="n" id="wsx" title="Back to the list (Esc)">← ${esc(ROLE.title)}</button><span class="hint" id="wscount"></span><span class="sp"></span>
+    <div class="seg"><button class="n" id="wsrail" title="Applicant list">☰ Applicants</button><button class="n" id="wssplit" title="Show 2–3 open resumes side by side">⧉ Compare</button><button class="n" id="wsinfo" title="Details panel">ⓘ Details</button></div></header>
+    <aside class="ws-rail"></aside><main class="ws-main"><nav class="ws-tabs"></nav><div class="ws-cols"></div></main><aside class="ws-info"></aside>`;
+  document.body.appendChild(w);document.body.classList.add('ws-on');
+  $('#wsx',w).onclick=wsClose;
+  $('#wsrail',w).onclick=()=>{WS.rail=!WS.rail;wsDraw()};$('#wsinfo',w).onclick=()=>{WS.info=!WS.info;wsDraw()};
+  $('#wssplit',w).onclick=()=>{wsSplit(!WS.split);wsDraw()};
+  document.addEventListener('keydown',wsKey);wsDraw();
+}
+function wsClose(){Object.values(WSV).forEach(v=>v.destroy());WSV={};const w=$('#ws');if(w)w.remove();document.body.classList.remove('ws-on');document.removeEventListener('keydown',wsKey);if(tab==='candidates'&&$('#q'))candidates();else if(tab==='board')board()}
+function wsKey(e){
+  const typing=/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
+  if(e.key==='Escape'){if(typing){document.activeElement.blur();return}wsClose();return}
+  if(typing)return;
+  if(e.key==='ArrowDown'||e.key==='ArrowUp'||e.key==='j'||e.key==='k'){const ids=visibleCands().map(c=>c.id),i=ids.indexOf(WS.active),n=ids[i+((e.key==='ArrowDown'||e.key==='j')?1:-1)];if(n){e.preventDefault();wsOpen(n);const r=document.querySelector(`.ws-rail [data-c="${n}"]`);if(r)r.scrollIntoView({block:'nearest'})}}
+  if(e.key==='x'&&WS.active){wsCloseTab(WS.active)}
+}
+function wsCloseTab(id){WS.tabs=WS.tabs.filter(t=>t!==id);WS.mru=WS.mru.filter(t=>t!==id);if(WS.active===id)WS.active=WS.mru[0]||WS.tabs[0]||null;wsDraw()}
+function wsDraw(){
+  const w=$('#ws');if(!w)return;
+  WS.tabs=WS.tabs.filter(id=>wsC(id));WS.mru=WS.mru.filter(id=>wsC(id));if(!wsC(WS.active))WS.active=WS.mru[0]||WS.tabs[0]||null;
+  if(WS.tabs.length<2)wsSplit(false);
+  w.className=(WS.rail?'':'no-rail ')+(WS.info&&WS.active?'':'no-info ')+(WS.split?'split':'');
+  $('#wsrail',w).classList.toggle('on',WS.rail);$('#wsinfo',w).classList.toggle('on',WS.info);
+  const sp=$('#wssplit',w);sp.classList.toggle('on',WS.split);sp.disabled=WS.tabs.length<2;sp.title=WS.tabs.length<2?'Open two or more resumes to compare them':'Show 2–3 open resumes side by side';
+  wsRail();wsTabs();wsCols();wsInfo();
+}
+function wsRail(){
+  const r=$('.ws-rail'),keep=r.querySelector('.wr-list')?.scrollTop||0,cs=visibleCands();
+  const F=[['all','All'],['applied','Applications'],['fit','Verified fit'],['maybe','Maybe'],['sourced','Sourced'],['approval','Need approval'],['liacc','LinkedIn: to greet'],['liinv','LinkedIn: invited'],['notfit','Not a fit']];
+  const allKw={};CANDS.forEach(c=>(c.keywords||[]).forEach(k=>{const l=k.toLowerCase();allKw[l]=allKw[l]||{k,n:0};allKw[l].n++}));VIEW.kw=VIEW.kw.filter(k=>allKw[k]);
+  $('#wscount').textContent=`${cs.length} of ${CANDS.length} applicants`;
+  r.innerHTML=`<div class="wr-head"><input id="wq" placeholder="Search names, skills, resumes" value="${esc(VIEW.q)}">
+    <div class="row" style="gap:6px"><select id="wf">${F.map(([k,l])=>`<option value="${k}" ${VIEW.filter==k?'selected':''}>${l}</option>`).join('')}</select><select id="wso"><option value="score">Best score</option><option value="newest">Newest</option><option value="stage">Furthest stage</option><option value="name">Name</option></select></div>
+    ${Object.keys(allKw).length?`<div class="kwbar">${Object.entries(allKw).sort((a,b)=>b[1].n-a[1].n).map(([l,o])=>`<button class="chip ${VIEW.kw.includes(l)?'on':''}" data-kw="${esc(l)}">${esc(o.k)} <small>${o.n}</small></button>`).join('')}</div>`:''}</div>
+    <div class="wr-list">${cs.map(c=>`<div class="wr ${c.id===WS.active?'on':''} ${WS.tabs.includes(c.id)?'open':''} ${c.verdict=='not-fit'?'dim':''}" data-c="${c.id}">
+      <input type="checkbox" data-sel="${c.id}" ${WS.sel.includes(c.id)?'checked':''} title="Select to compare" aria-label="Select ${esc(c.name)} to compare">
+      <div class="wr-b"><div class="wr-t"><b>${esc(c.name)}</b><span class="sc">${c.score}</span></div>
+      <div class="hint clamp1">${esc(c.headline||c.title||'')}${c.location?' · '+esc(c.location):''}</div>
+      <div class="wr-m"><span class="pill">${esc(stageName(c.stageId))}</span>${talkPill(c)}${liPill(c)}${c.resume?'<span class="pill v-fit">CV</span>':c.resumeUrl?'<span class="pill">CV link</span>':'<span class="pill">no CV</span>'}${(c.keywords||[]).slice(0,3).map(k=>`<span class="chip kwc">${esc(k)}</span>`).join('')}${introBtn(c,'wr-intro')}</div>${resumeHit(c)}</div></div>`).join('')||'<p class="hint" style="padding:14px">No applicants match.</p>'}</div>
+    <div class="wr-foot ${WS.sel.length?'':'hide'}"><span>${WS.sel.length} selected</span><button class="p n" id="wcmp" ${WS.sel.length<2?'disabled':''}>Compare side by side</button><button class="n" id="wclr">Clear</button></div>`;
+  r.querySelector('.wr-list').scrollTop=keep;
+  $('#wso',r).value=VIEW.sort;
+  const q=$('#wq',r);q.oninput=()=>{VIEW.q=q.value;const p=q.selectionStart;wsRail();const n=$('#wq');n.focus();n.setSelectionRange(p,p);Object.values(WSV).forEach(v=>v.find(VIEW.q))};
+  $('#wf',r).onchange=e=>{VIEW.filter=e.target.value;VIEW.hideNotFit=VIEW.filter!=='notfit';wsRail()};
+  $('#wso',r).onchange=e=>{VIEW.sort=e.target.value;wsRail()};
+  r.querySelectorAll('[data-kw]').forEach(b=>b.onclick=()=>{const k=b.dataset.kw;VIEW.kw=VIEW.kw.includes(k)?VIEW.kw.filter(x=>x!==k):[...VIEW.kw,k];wsRail()});
+  r.querySelectorAll('.wr').forEach(x=>x.onclick=e=>{if(e.target.matches('input,[data-intro]'))return;wsOpen(x.dataset.c)});
+  bindIntro(r,()=>{wsRail();wsInfo()});
+  r.querySelectorAll('[data-sel]').forEach(cb=>cb.onchange=()=>{const id=cb.dataset.sel;WS.sel=cb.checked?[...WS.sel.filter(x=>x!==id),id].slice(-3):WS.sel.filter(x=>x!==id);wsRail()});
+  $('#wcmp',r).onclick=()=>{WS.sel.forEach(id=>{if(!WS.tabs.includes(id))WS.tabs.push(id)});WS.mru=[...WS.sel,...WS.mru.filter(x=>!WS.sel.includes(x))];WS.active=WS.sel[0];wsSplit(true);WS.sel=[];wsDraw()};
+  $('#wclr',r).onclick=()=>{WS.sel=[];wsRail()};
+}
+function wsTabs(){
+  const t=$('.ws-tabs'),shown=wsShown();
+  t.innerHTML=WS.tabs.map(id=>{const c=wsC(id);return `<div class="wt ${id===WS.active?'on':''} ${shown.includes(id)?'vis':''}" data-t="${id}" title="${esc(c.name)}"><span class="clamp1">${esc(c.name)}</span><small>${c.score}</small><button class="wtx" data-x="${id}" title="Close tab (x)">×</button></div>`}).join('')
+    +(WS.tabs.length?'':'<span class="hint" style="padding:10px 4px">Click an applicant on the left to open their resume here. Tick two or three to compare.</span>');
+  t.querySelectorAll('.wt').forEach(x=>x.onclick=e=>{if(e.target.dataset.x)return wsCloseTab(e.target.dataset.x);wsFocus(x.dataset.t);wsDraw()});
+}
+function wsCols(){
+  const box=$('.ws-cols'),shown=wsShown();
+  const prev=Object.keys(WSV);
+  // keep viewers that stay on screen (no re-render), drop the rest
+  prev.filter(id=>!shown.includes(id)).forEach(id=>{WSV[id].destroy();delete WSV[id]});
+  const have=[...box.children].map(x=>x.dataset.col);
+  if(have.join()!==shown.join()){
+    [...box.children].forEach(x=>{if(!shown.includes(x.dataset.col))x.remove()});
+    shown.forEach((id,i)=>{let col=box.querySelector(`[data-col="${id}"]`);if(!col){col=document.createElement('section');col.className='wcol';col.dataset.col=id;wsFillCol(col,wsC(id))}box.appendChild(col)});
+  }
+  box.style.gridTemplateColumns=`repeat(${Math.max(1,shown.length)},minmax(0,1fr))`;
+  [...box.children].forEach(x=>{x.classList.toggle('on',x.dataset.col===WS.active&&shown.length>1);const h=x.querySelector('.wc-h');if(h)h.hidden=shown.length<2});
+  if(!shown.length)box.innerHTML='<div class="ws-empty"><div><h3>Review applicants</h3><p class="hint">Click a name on the left to open the resume. Open several to get tabs; tick two or three and press <b>Compare side by side</b>.<br>Select text in a resume to save it as a keyword. ↑ ↓ move through the list, Esc goes back.</p></div></div>';
+}
+function wsFillCol(col,c){
+  col.innerHTML=`<div class="wc-h"><b>${esc(c.name)}</b><span class="sc">${c.score}</span><span class="pill">${esc(stageName(c.stageId))}</span></div><div class="rv"></div>`;
+  col.addEventListener('mousedown',()=>{if(WS.active!==c.id){wsFocus(c.id);wsTabs();wsInfo();[...col.parentElement.children].forEach(x=>x.classList.toggle('on',x===col));document.querySelectorAll('.ws-rail .wr').forEach(x=>x.classList.toggle('on',x.dataset.c===c.id))}});
+  const rv=$('.rv',col);
+  if(c.resume&&window.ResumeViewer){WSV[c.id]=ResumeViewer.mount(rv,c,{esc,saveKeyword:w=>wsKw(c.id,w)});if(VIEW.q)WSV[c.id].find(VIEW.q);return}
+  rv.innerHTML=`<div class="ws-empty"><div><h3>${esc(c.name)}</h3>${c.resumeUrl?`<p>The resume is a link.</p><a class="btn p" href="${esc(c.resumeUrl)}" target="_blank" rel="noopener">Open resume ↗</a>`:`<p class="hint">No resume yet.</p><button class="p n" data-ask>Ask for resume</button>`}${c.text?`<div class="rv-doc" style="margin-top:18px;text-align:left">${esc(c.text)}</div>`:''}</div></div>`;
+  const a=rv.querySelector('[data-ask]');if(a)a.onclick=()=>{WS.info=true;wsDraw();const mb=$('#msgbox');mb.open=true;$('#mt').value=`Hi ${(c.name||'').split(' ')[0]}, thanks for applying for ${ROLE.title}. Please upload your resume here so we can review your application: ${c.selfLink}`;$('#mt').focus()};
+}
+async function wsKw(cid,add,remove){
+  const r=await api('POST',`/candidates/${cid}/keywords`,{add,remove});const c=wsC(cid);c.keywords=r.keywords;
+  if(WSV[cid])WSV[cid].setKeywords(c.keywords);if(WS.active===cid)wsInfo();wsRail();return c.keywords;
+}
+async function wsRefresh(){await openRole(ROLE.id,true);Object.values(WSV).forEach(v=>v.destroy());WSV={};const cols=$('.ws-cols');if(cols)cols.innerHTML='';wsDraw()}
+function wsInfo(){
+  const d=$('.ws-info'),c=wsC(WS.active);if(!d)return;if(!c){d.innerHTML='';return}
+  const verified=c.text&&/Verified:/.test(c.text)?c.text.split('\n').filter(l=>l.startsWith('Verified:')).map(l=>l.replace(/^Verified:\s*/,'')).join('\n'):'';
+  const reasons=String(c.reasons||'').split(';').map(s=>s.trim()).filter(Boolean);
+  d.innerHTML=`<div class="wi-h"><div><h3>${esc(c.name)}</h3><div class="hint">${esc(c.location||'')}${c.notice?` · notice: ${esc(c.notice)}`:''}${c.years?` · ${c.years} yrs`:''}</div></div><span class="bigscore">${c.score}</span></div>
+    <div class="cc-pills">${srcPill(c)}${vPill(c)}${c.outreachSent?'<span class="pill">contacted</span>':''}${c.sourced&&!c.outreachOk?'<span class="pill">needs approval</span>':''}</div>
+    <p class="hd">${esc(c.headline||c.title||'')}</p>
+    <div class="contact">${c.email?`<a href="mailto:${esc(c.email)}">${esc(c.email)}</a>`:''}${c.phone?`<a href="tel:${esc(c.waNumber?'+'+c.waNumber:c.phone)}">${esc(fmtPhone(c.phone))}</a>`:''}${profileLink(c)}${c.resumeUrl?`<a href="${esc(c.resumeUrl)}" target="_blank" rel="noopener">Resume link ↗</a>`:''}</div>
+    <section class="wa-biz"><h4>WhatsApp from the business number <button class="n" id="ec" title="Add or correct phone and email" style="float:right;padding:2px 8px">Edit contact</button></h4>${window.WAOK?(c.waNumber?`<div class="row"><button class="n p" id="wr">Ask for resume</button><button class="n" id="wi">Interview invite</button></div><p class="hint" style="margin:6px 0 0">Sends a Meta-approved template from the hiring number. Replies arrive in the WhatsApp Business app.</p>`:'<p class="hint">Add a phone number (Edit contact) to message them here.</p>'):'<p class="hint">WhatsApp Cloud API is not set up on the server.</p>'}<p class="err" id="we"></p></section>
+    <div class="actions">
+      <div class="row"><select id="mv">${ROLE.journey.map(s=>`<option value="${s.id}" ${s.id==c.stageId?'selected':''}>${esc(s.name)}</option>`).join('')}</select><button class="p n" id="go">Move</button></div>
+      <div class="hint">Moving sends that stage's message${c.outreachOk?'':' (only after outreach is approved)'}.</div>
+      ${c.sourced&&!c.outreachOk?'<button id="ap" style="margin-top:8px">Approve outreach</button>':''}
+    </div>
+    ${c.brief?`<section class="brief"><h4>Candidate brief <span class="hint">${new Date(c.brief.at).toLocaleString()}</span></h4><div style="white-space:pre-wrap">${esc(c.brief.text)}</div><button class="n" data-copybrief style="margin-top:6px">Copy</button></section>`:''}
+    ${c.talk&&c.talk.submittedAt?`<details ${c.brief?'':'open'}><summary>Their story (${new Date(c.talk.submittedAt).toLocaleDateString()})</summary>${c.talk.answers.filter(x=>x.a).map(x=>`<p><b>${esc(x.q)}</b><br>${esc(x.a)}</p>`).join('')}</details>`:''}
+    ${liSection(c)}
+    <section><h4>Interviews</h4>${(c.interviews||[]).map(iv=>`<p class="hint">${iv.at?new Date(iv.at).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'}):'Time to be confirmed'} · ${esc(iv.mode)}${iv.link?` · <a href="${esc(iv.link)}" target="_blank" rel="noopener">link</a>`:''} · ${esc(iv.status)}${iv.rating?' · '+iv.rating+'/5':''}</p>`).join('')}<details><summary>Schedule interview</summary><label>Date and time</label><input type="datetime-local" id="iva"><label>Mode</label><select id="ivm"><option value="online">Online</option><option value="in-person">In person</option></select><label>Meeting link (Google Meet, etc.)</label><input id="ivl" placeholder="https://meet.google.com/..."><label>Interviewer</label><input id="ivw"><button class="p" id="ivs" style="margin-top:8px">Save interview</button><p class="hint">Then use Interviews → WhatsApp to send the time and link, or Calendar to create the Google Meet invite.</p></details></section>
+    <section><h4>Saved keywords</h4><div class="kw" id="kw">${(c.keywords||[]).map(w=>`<span class="chip">${esc(w)}<button title="Remove" data-rm="${esc(w)}">×</button></span>`).join('')}<input id="kwi" placeholder="+ keyword"></div><p class="hint" style="margin:6px 0 0">${c.resume?'Select text in the resume to add one, or type it here.':'Type a keyword and press Enter.'}</p></section>
+    ${c.verdict||verified||(c.evidence||[]).length?`<section><h4>Verification</h4>${c.verdictNote?`<p>${esc(c.verdictNote)}</p>`:''}${verified?`<p class="hint" style="white-space:pre-wrap">${esc(verified)}</p>`:''}${(c.evidence||[]).length?`<div class="contact">${c.evidence.map(e=>e.url?`<a href="${esc(e.url)}" target="_blank" rel="noopener">${esc(e.label)} ↗</a>`:`<span>${esc(e.label)}</span>`).join('')}</div>`:''}</section>`:''}
+    <section><h4>Why this score</h4><div class="chips">${reasons.map(r=>`<span class="chip ro">${esc(r)}</span>`).join('')}</div></section>
+    ${c.assignment?`<section><h4>Assignment ${c.assignment.autoScore!=null?`<span class="pill">keyword check ${c.assignment.autoScore}%</span>`:''}</h4>${c.assignment.answers?c.assignment.questions.map((q,k)=>`<p><b>${esc(q.q)}</b><br>${esc(c.assignment.answers[k]?.a)}</p>`).join(''):'<p class="hint">Sent, waiting for answers.</p>'}</section>`:''}
+    <details ${c.notes.length?'open':''}><summary>Notes (${c.notes.length})</summary>${c.notes.map(n=>`<p class="hint">${new Date(n.ts).toLocaleDateString()} · ${esc(n.by)}: ${esc(n.text)}</p>`).join('')}<textarea id="nt" placeholder="Add a note"></textarea><button id="sn" style="margin-top:6px">Save note</button></details>
+    ${c.intro?`<section class="intro-box"><h4>Intro message</h4><div class="row" style="gap:8px;align-items:center;margin-bottom:8px"><label class="hint" for="gn" style="margin:0">Greet as</label><input id="gn" value="${esc((c.intro.match(/^Hi ([^,]+),/)||[])[1]||'')}" style="max-width:160px" title="For names written surname first, type the first name here"></div><div class="row">${introBtn(c)}${c.introSentAt?`<span class="hint">sent ${new Date(c.introSentAt).toLocaleDateString()} on ${c.introChannel==='email'?'email':'WhatsApp'}</span>`:''}</div><details><summary class="hint">Preview</summary><pre class="intro-pre">${esc(c.intro)}</pre></details></section>`:''}
+    <details id="msgbox"><summary>Send a message</summary><textarea id="mt" placeholder="Message to the candidate"></textarea><div class="row msgbtns" style="margin-top:6px"><button class="n p" id="wa" ${c.waNumber?'':'disabled title="No valid phone number"'}>WhatsApp</button><button class="n" id="em" ${c.email?'':'disabled title="No email"'}>Email</button>${providerOn()?'<button class="n" id="sm">Send automatically</button>':''}</div><p class="hint">${providerOn()?'WhatsApp and Email open your own apps; Send automatically uses the connected provider.':'These buttons open your own WhatsApp or email with the message filled in. Press send there. Each one is logged here.'}${c.outreachOk?'':' Approve outreach first.'}</p></details>
+    <details><summary>History (${c.history.length})</summary>${c.history.slice().reverse().map(h=>`<div class="hint">${new Date(h.ts).toLocaleString()} · ${esc(h.event)}</div>`).join('')}</details>
+    <p class="err" id="de"></p>
+    <p style="margin-top:18px"><button class="d n" id="dl">Delete candidate</button></p>`;
+  const cid=c.id,err=m=>$('#de',d).textContent=m;
+  const ivs=$('#ivs',d);if(ivs)ivs.onclick=async()=>{const a=$('#iva',d).value;try{await api('POST','/candidates/'+cid+'/interviews',{at:a?new Date(a).toISOString():'',mode:$('#ivm',d).value,link:$('#ivl',d).value.trim(),interviewer:$('#ivw',d).value.trim()});await openRole(ROLE.id,true);wsInfo()}catch(e){err(e.message)}};
+  const first=(c.name||'').trim().split(/\s+/)[0],who=ROLE.form&&ROLE.form.publicName||'our team';
+  const waSend=async(btn,template,params)=>{const we=$('#we',d);we.textContent='';btn.disabled=true;const t=btn.textContent;btn.textContent='Sending…';const x=await fetch('/api/candidates/'+cid+'/wa-template',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({template,params})});const j=await x.json().catch(()=>({}));btn.textContent=x.ok?'✓ Sent':t;btn.disabled=x.ok;if(!x.ok)we.textContent=j.error||'Could not send';else{await openRole(ROLE.id,true);wsInfo()}};
+  const wr=$('#wr',d);if(wr)wr.onclick=()=>waSend(wr,'hirewith_application_update',[first,ROLE.title,who,c.selfLink]);
+  const wi=$('#wi',d);if(wi)wi.onclick=()=>{const det=prompt('Interview details (no address; it goes in the middle of the message):','an interview tomorrow, in person in Hyderabad or online');if(det&&det.trim())waSend(wi,'hirewith_interview_invite',[first,ROLE.title,det.trim(),c.selfLink])};
+  const ec=$('#ec',d);if(ec)ec.onclick=async()=>{const ph=prompt('Phone with country code, e.g. +91 98765 43210:',c.phone||'');if(ph===null)return;const em=prompt('Email:',c.email||'');if(em===null)return;const x=await fetch('/api/candidates/'+cid+'/contact',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({phone:ph.trim(),email:em.trim()})});if(!x.ok){$('#we',d).textContent=(await x.json().catch(()=>({}))).error||'Could not save';return}await openRole(ROLE.id,true);wsInfo()};
+  bindIntro(d,()=>{wsInfo();wsRail()});
+  const gn=$('#gn',d);if(gn)gn.onchange=async()=>{try{Object.assign(c,await api('POST',`/candidates/${cid}/greeting`,{firstName:gn.value}));wsInfo();if($('#q'))candidates()}catch(e){err(e.message)}};
+  d.querySelectorAll('[data-rm]').forEach(b=>b.onclick=()=>wsKw(cid,undefined,b.dataset.rm));
+  const ki=$('#kwi',d);ki.onkeydown=e=>{if(e.key==='Enter'&&ki.value.trim())wsKw(cid,ki.value.trim()).then(()=>$('#kwi').focus())};
+  const ap=$('#ap',d);if(ap)ap.onclick=async()=>{await api('POST',`/candidates/${cid}/approve-outreach`,{});wsRefresh()};
+  $('#go',d).onclick=async()=>{try{await api('POST',`/candidates/${cid}/move`,{stageId:$('#mv',d).value});wsRefresh()}catch(e){err(e.message)}};
+  const msg=()=>$('#mt',d).value.trim();
+  const logManual=async ch=>{try{await api('POST',`/candidates/${cid}/message`,{manual:ch,text:msg()});wsRefresh()}catch(e){err(e.message)}};
+  $('#wa',d).onclick=()=>{if(!msg())return err('Write the message first.');if(!c.outreachOk)return err('Approve outreach first.');window.open('https://wa.me/'+c.waNumber+'?text='+encodeURIComponent(msg()),'_blank','noopener');logManual('whatsapp')};
+  $('#em',d).onclick=()=>{if(!msg())return err('Write the message first.');if(!c.outreachOk)return err('Approve outreach first.');window.open('mailto:'+encodeURIComponent(c.email)+'?subject='+encodeURIComponent(ROLE.title)+'&body='+encodeURIComponent(msg()),'_blank');logManual('email')};
+  const sm=$('#sm',d);if(sm)sm.onclick=async()=>{try{await api('POST',`/candidates/${cid}/message`,{text:msg(),channels:['email','whatsapp']});wsRefresh()}catch(e){err(e.message)}};
+  $('#sn',d).onclick=async()=>{if(!$('#nt',d).value.trim())return;await api('POST',`/candidates/${cid}/note`,{text:$('#nt',d).value});wsRefresh()};
+  liWire(d,c,wsRefresh,err);
+  const cb=d.querySelector('[data-copybrief]');if(cb)cb.onclick=()=>{navigator.clipboard.writeText(c.brief.text);cb.textContent='Copied ✓'};
+  $('#dl',d).onclick=async()=>{if(confirm(`Delete ${c.name} and their messages?`)){await api('DELETE','/candidates/'+cid);wsCloseTab(cid);await wsRefresh()}};
+}
+// ---------- LinkedIn tracker (details panel section + LinkedIn tab) ----------
+function liSection(c){
+  if(!c.liProfile)return '';
+  const l=c.li||{state:'none'},st=l.state||'none',when=k=>l[k]?new Date(l[k]).toLocaleDateString():'';
+  const b=(ev,label,p)=>`<button class="n ${p?'p':''}" data-li="${ev}">${label}</button>`;
+  const open=`<a class="btn n" href="${esc(c.liProfile)}" target="_blank" rel="noopener">Open profile ↗</a>`;
+  const body={
+    none:`<p class="hint">Not invited yet.</p><div class="row">${open}${b('invited','Mark invited',1)}${b('accepted','Already connected')}</div>`,
+    invited:`<p class="hint">Invited ${when('invitedAt')} (${ago(l.invitedAt)}). Waiting for them to accept.</p><div class="row">${open}${b('accepted','Mark accepted',1)}${b('withdrawn','Withdrawn')}</div>`,
+    accepted:`<p class="hint">Accepted ${when('acceptedAt')}. Send this greeting on LinkedIn, then mark it sent.</p><textarea id="lig" rows="5">${esc(l.greeting||'')}</textarea><div class="row" style="margin-top:6px"><button class="n" data-licopy>Copy &amp; open profile</button><button class="n" data-lisave>Save draft</button>${b('greeted','Mark greeted',1)}</div>`,
+    greeted:`<p class="hint">Greeted ${when('greetedAt')}. Paste their reply if they answer.</p><textarea id="lir" rows="2" placeholder="Their reply (optional)"></textarea><div class="row" style="margin-top:6px">${open}${b('replied','Mark replied',1)}${b('declined','Not interested')}</div>`,
+    replied:`<p class="hint">Replied ${when('repliedAt')}. Continue in the journey above.</p><div class="row">${open}${b('declined','Not interested')}</div>`,
+    declined:`<p class="hint">Not interested. No further LinkedIn messages.</p>`,
+    withdrawn:`<p class="hint">Invite withdrawn ${when('withdrawnAt')}.</p><div class="row">${open}${b('invited','Invite again')}</div>`,
+  }[st]||'';
+  return `<section class="li-sec"><h4>LinkedIn ${liPill(c)}</h4>${body}${st!=='none'?'<button class="linklike" data-li="reset">Reset LinkedIn tracking</button>':''}</section>`;
+}
+async function liPost(cid,body){return api('POST',`/candidates/${cid}/linkedin`,body)}
+function liWire(d,c,refresh,err){
+  d.querySelectorAll('[data-li]').forEach(x=>x.onclick=async()=>{const ev=x.dataset.li;if(ev==='reset'&&!confirm('Reset LinkedIn tracking for '+c.name+'?'))return;
+    const body={event:ev,by:'manual'};const g=$('#lig',d),rp=$('#lir',d);if(ev==='greeted'&&g)body.text=g.value;if(ev==='replied'&&rp&&rp.value.trim())body.text=rp.value.trim();
+    try{await liPost(c.id,body);refresh()}catch(e){err(e.message)}});
+  const cp=d.querySelector('[data-licopy]');if(cp)cp.onclick=()=>{navigator.clipboard.writeText($('#lig',d).value);window.open(c.liProfile,'_blank','noopener');cp.textContent='Copied ✓'};
+  const sv=d.querySelector('[data-lisave]');if(sv)sv.onclick=async()=>{await liPost(c.id,{greeting:$('#lig',d).value});sv.textContent='Saved ✓'};
+}
+async function linkedin(){
+  $('#tb').innerHTML='<p class="hint">Loading…</p>';
+  const P=await api('GET','/linkedin/plan'),L=P.limits,U=P.usage;
+  const bar=(n,m,l)=>`<div class="li-q"><div class="li-ql"><span>${l}</span><b>${n} / ${m}</b></div><div class="scbar"><span style="width:${Math.min(100,Math.round(n/m*100))}%"></span></div></div>`;
+  const row=(x,right)=>`<div class="pf"><div style="flex:1;min-width:0"><b>${esc(x.name)}</b> <span class="sc">${x.score}</span><div class="hint clamp1">${esc(x.headline)} · ${esc(x.role)}</div></div>${right}</div>`;
+  const open=x=>`<a class="btn n" href="${esc(x.profileUrl)}" target="_blank" rel="noopener">Profile ↗</a>`;
+  const ev=(x,e,l,p)=>`<button class="n ${p?'p':''}" data-lie="${e}" data-id="${x.id}">${l}</button>`;
+  $('#tb').innerHTML=`<div class="grid g2">
+   <div class="card"><h3>Today (all open roles)</h3>
+    <p class="${P.window?'ok':'hint'}">${P.paused?'⏸ Paused. Nothing is sent until you resume.':P.window?'Sending window is open (weekdays 09:30–19:30 IST).':'Outside the sending window (weekdays 09:30–19:30 IST). Nothing is sent now.'}</p>
+    ${bar(U.invitesToday,L.invitesDay,'Invites today')}${bar(U.invitesWeek,L.invitesWeek,'Invites in the last 7 days')}${bar(U.greetToday,L.greetDay,'Greetings today')}
+    <p class="hint">Pipeline: ${P.waitingInvite} to invite · ${P.counts.invited} invited · ${P.counts.accepted} to greet · ${P.counts.greeted} greeted · ${P.counts.replied} replied · ${P.counts.declined} not interested</p></div>
+   <div class="card"><h3>Limits</h3><p class="hint">Hirewith refuses anything over these. LinkedIn restricts accounts that invite or message too much; stay well under about 100 invites a week.</p>
+    <div class="grid g2" style="gap:8px"><div><label>Invites per day (max 25)</label><input id="l1" type="number" min="1" max="25" value="${L.invitesDay}"></div><div><label>Invites per 7 days (max 100)</label><input id="l2" type="number" min="1" max="100" value="${L.invitesWeek}"></div>
+    <div><label>Greetings per day (max 40)</label><input id="l3" type="number" min="1" max="40" value="${L.greetDay}"></div><div><label>Withdraw invites after (days)</label><input id="l4" type="number" min="1" max="60" value="${L.withdrawAfterDays}"></div></div>
+    <div class="row" style="margin-top:10px"><button class="p n" id="lsv">Save limits</button><button class="n" id="lpz">${P.paused?'▶ Resume sending':'⏸ Pause sending'}</button></div>
+    <p class="hint" style="margin-top:10px">A scheduled Claude task runs on weekdays at 10:30 IST in your signed-in browser. It marks who accepted, prepares this batch and asks you once ("go"). Then it sends at a human pace, logs each one here, and stops on any LinkedIn warning.</p></div></div>
+   <div class="card"><h3>Greet (${P.toGreet.length})</h3>${P.toGreet.map(x=>`<div class="pf" style="align-items:flex-start"><div style="flex:1;min-width:0"><b>${esc(x.name)}</b> <span class="sc">${x.score}</span> <span class="hint">${esc(x.role)}</span><textarea data-g="${x.id}" rows="3" style="margin-top:6px">${esc(x.greeting)}</textarea></div><div class="row" style="flex-direction:column;align-items:stretch"><button class="n" data-gc="${x.id}" data-u="${esc(x.profileUrl)}">Copy &amp; open</button>${ev(x,'greeted','Mark greeted',1)}</div></div>`).join('')||'<p class="hint">Nobody to greet right now.</p>'}</div>
+   <div class="card"><h3>Invite today (${P.toInvite.length} of ${P.waitingInvite} waiting)</h3><p class="hint">Best score first, within today's limits. Send the invite without a note; the greeting follows when they accept.</p>${P.toInvite.map(x=>row(x,`${open(x)}${ev(x,'invited','Mark invited',1)}`)).join('')||'<p class="hint">Nothing to invite today.</p>'}</div>
+   <div class="grid g2"><div class="card"><h3>Waiting to accept (${P.pending.length})</h3>${P.pending.map(x=>row(x,`<span class="hint">${ago(x.li.invitedAt)}</span>${ev(x,'accepted','Accepted',1)}`)).join('')||'<p class="hint">No pending invites.</p>'}</div>
+   <div class="card"><h3>Withdraw (${P.toWithdraw.length})</h3><p class="hint">Invites older than ${L.withdrawAfterDays} days. Withdraw them on LinkedIn (My Network → Manage → Sent), then mark here.</p>${P.toWithdraw.map(x=>row(x,`${open(x)}${ev(x,'withdrawn','Withdrawn')}`)).join('')||'<p class="hint">None.</p>'}</div></div>
+   <p class="err" id="lerr"></p>`;
+  const fail=e=>$('#lerr').textContent=e.message;
+  document.querySelectorAll('[data-lie]').forEach(b=>b.onclick=async()=>{const body={event:b.dataset.lie,by:'manual'};const t=document.querySelector(`[data-g="${b.dataset.id}"]`);if(t)body.text=t.value;try{await liPost(b.dataset.id,body);await openRole(ROLE.id,true)}catch(e){fail(e)}});
+  document.querySelectorAll('[data-gc]').forEach(b=>b.onclick=()=>{navigator.clipboard.writeText(document.querySelector(`[data-g="${b.dataset.gc}"]`).value);window.open(b.dataset.u,'_blank','noopener');b.textContent='Copied ✓'});
+  document.querySelectorAll('[data-g]').forEach(t=>t.onchange=()=>liPost(t.dataset.g,{greeting:t.value}).catch(fail));
+  $('#lsv').onclick=async()=>{try{await api('PUT','/linkedin/settings',{invitesDay:$('#l1').value,invitesWeek:$('#l2').value,greetDay:$('#l3').value,withdrawAfterDays:$('#l4').value});linkedin()}catch(e){fail(e)}};
+  $('#lpz').onclick=async()=>{await api('PUT','/linkedin/settings',{paused:!P.paused});linkedin()};
+}
+async function inviteTalk(){
+  const P=await api('POST',`/roles/${ROLE.id}/invite-talk`,{preview:true});
+  const box=document.createElement('div');box.className='card';box.id='itkbox';document.querySelector('#itkbox')?.remove();
+  box.innerHTML=`<h3>Invite applicants to the hiring-team conversation</h3><p>${P.count} applicant(s) haven't shared their story and haven't been invited: ${P.strong} get the "next step" email, ${P.count-P.strong} (score under 40) get an honest, kind note that still invites them. Sent from your connected mailbox, one by one; each is logged in Messages.</p>
+   ${P.samples.map(x=>`<details><summary>Example for ${esc(x.name)} (score ${x.score}): ${esc(x.subject)}</summary><pre style="white-space:pre-wrap;font:13px/1.5 var(--body)">${esc(x.body)}</pre></details>`).join('')}
+   <div class="row" style="margin-top:10px"><button class="n" id="itkx">Cancel</button><button class="p n" id="itkgo" ${P.count?'':'disabled'}>Send ${P.count} email(s)</button></div><p id="itkm"></p>`;
+  $('#tb').prepend(box);$('#itkx').onclick=()=>box.remove();
+  $('#itkgo').onclick=async()=>{$('#itkgo').disabled=true;$('#itkm').textContent='Sending… (about '+Math.ceil(P.count*0.6)+' s)';try{const r=await api('POST',`/roles/${ROLE.id}/invite-talk`,{});$('#itkm').className='ok';$('#itkm').textContent=`Sent ${r.sent}${r.failed?', failed '+r.failed+' (see Messages)':''}.`;await openRole(ROLE.id,true)}catch(e){$('#itkm').className='err';$('#itkm').textContent=e.message;$('#itkgo').disabled=false}};
+}
+async function qa(){
+  $('#tb').innerHTML='<p class="hint">Loading…</p>';
+  const Q=await api('GET',`/roles/${ROLE.id}/questions`),open=Q.filter(q=>q.status==='open');
+  $('#tb').innerHTML=`<div class="card"><h3>Questions from applicants ${open.length?`<span class="pill">${open.length} waiting</span>`:''}</h3><p class="hint">Applicants ask these on their application page. Answer once: the person who asked gets an email, and public answers show to everyone who applied for this role and on the apply page. Each new question also comes to the hiring desk on WhatsApp.</p></div>
+  ${Q.map(q=>`<div class="card qa-item ${q.status}"><div class="row" style="justify-content:space-between"><b>${esc(q.q)}</b><span class="hint">${esc(q.name)}${q.score!=null?' · score '+q.score:''} · ${new Date(q.ts).toLocaleString()}</span></div>
+    <textarea data-a="${q.id}" rows="3" placeholder="Your answer" style="margin-top:8px">${esc(q.a)}</textarea>
+    <div class="row" style="margin-top:6px"><label style="display:flex;gap:6px;align-items:center;margin:0;font-weight:400"><input type="checkbox" data-pub="${q.id}" style="width:auto" ${q.public!==false?'checked':''}> Show to all applicants (FAQ)</label><span style="flex:1"></span>${q.status==='answered'?'<span class="pill v-fit">answered</span>':''}<button class="n" data-hide="${q.id}">Hide</button><button class="p n" data-ans="${q.id}">${q.status==='answered'?'Update answer':'Answer'}</button></div></div>`).join('')||'<p class="hint">No questions yet. Applicants see an "Ask" box on their application page.</p>'}<p class="err" id="qerr"></p>`;
+  document.querySelectorAll('[data-ans]').forEach(b=>b.onclick=async()=>{const id=b.dataset.ans;try{await api('POST','/questions/'+id,{answer:document.querySelector(`[data-a="${id}"]`).value,public:document.querySelector(`[data-pub="${id}"]`).checked});qa()}catch(e){$('#qerr').textContent=e.message}});
+  document.querySelectorAll('[data-hide]').forEach(b=>b.onclick=async()=>{if(!confirm('Hide this question? It will not be answered or shown.'))return;await api('POST','/questions/'+b.dataset.hide,{hide:true});qa()});
+}
+function requirements(){
+  const f=ROLE.form;
+  $('#tb').innerHTML=`<div class="card" style="max-width:760px"><label>Job title</label><input id="f_title" value="${esc(ROLE.title)}">${FIELDS.map(([k,l,t])=>`<label>${l}</label>${t=='t'?`<textarea id="f_${k}">${esc(f[k])}</textarea>`:`<input id="f_${k}" value="${esc(f[k])}">`}`).join('')}<p class="hint">Saving re-scores every candidate.</p><div class="row"><button id="cl">${ROLE.status=='open'?'Close role':'Reopen role'}</button><button class="p" id="sv">Save</button><button class="d" id="dr">Delete role</button></div></div>`;
+  $('#sv').onclick=async()=>{const form={};FIELDS.forEach(([k])=>form[k]=$('#f_'+k).value);await api('PUT','/roles/'+ROLE.id,{title:$('#f_title').value,form});openRole(ROLE.id,true)};
+  $('#cl').onclick=async()=>{await api('PUT','/roles/'+ROLE.id,{status:ROLE.status=='open'?'closed':'open'});openRole(ROLE.id,true)};
+  $('#dr').onclick=async()=>{if(confirm('Delete this role and all its candidates?')){await api('DELETE','/roles/'+ROLE.id);roles()}};
+}
+function journey(){
+  const J=JSON.parse(JSON.stringify(ROLE.journey));
+  const rowH=(s,i)=>`<div class="card"><div class="row"><input data-k="name" data-i="${i}" value="${esc(s.name)}"><select data-k="type" data-i="${i}">${['start','stage','assignment','end'].map(t=>`<option ${t==s.type?'selected':''}>${t}</option>`).join('')}</select><input class="n" style="width:130px" data-k="auto" data-i="${i}" placeholder="auto-advance score" value="${s.autoAdvanceMin||''}"><button class="n" data-up="${i}">↑</button><button class="n d" data-rm="${i}">✕</button></div>
+  <label>Message sent when a candidate enters this stage (vars: {{name}} {{role}} {{company}} {{link}} {{stage}})</label><textarea data-k="tpl" data-i="${i}">${esc(s.message?.template||'')}</textarea><label style="display:inline"><input type="checkbox" style="width:auto" data-k="em" data-i="${i}" ${s.message?.channels?.includes('email')?'checked':''}> email</label> <label style="display:inline"><input type="checkbox" style="width:auto" data-k="wa" data-i="${i}" ${s.message?.channels?.includes('whatsapp')?'checked':''}> WhatsApp</label></div>`;
+  const paint=()=>{$('#tb').innerHTML=`<p class="hint">Define your hiring journey. "assignment" stages send the form-based assignment link. "auto-advance score": applicants scoring at or above it skip ahead to that stage. Messages only go to candidates who consented or whom you approved.</p>${J.map(rowH).join('')}<div class="row"><button id="add">+ Add stage</button><button class="p" id="sv">Save journey</button></div>`;
+    document.querySelectorAll('[data-k]').forEach(e=>e.oninput=sync);
+    document.querySelectorAll('[data-up]').forEach(b=>b.onclick=()=>{const i=+b.dataset.up;if(i>0){[J[i-1],J[i]]=[J[i],J[i-1]];paint()}});
+    document.querySelectorAll('[data-rm]').forEach(b=>b.onclick=()=>{if(J.length>2){J.splice(+b.dataset.rm,1);paint()}});
+    $('#add').onclick=()=>{J.push({name:'New stage',type:'stage'});paint()};
+    $('#sv').onclick=async()=>{await api('PUT','/roles/'+ROLE.id,{journey:J});openRole(ROLE.id,true)}};
+  function sync(e){const t=e.target,s=J[+t.dataset.i],k=t.dataset.k;
+    if(k=='name')s.name=t.value;else if(k=='type')s.type=t.value;else if(k=='auto')s.autoAdvanceMin=t.value?+t.value:undefined;
+    else{s.message=s.message||{channels:[],template:''};if(k=='tpl')s.message.template=t.value;else{const ch=k=='em'?'email':'whatsapp';s.message.channels=s.message.channels.filter(x=>x!=ch);if(t.checked)s.message.channels.push(ch)}}}
+  paint();
+}
+async function sourcing(){
+  const gh=ROLE.sources.find(s=>s.type=='github')||{type:'github',enabled:false};
+  const feeds=ROLE.sources.filter(s=>s.type=='feed');const a=ROLE.agent;
+  $('#tb').innerHTML=`<div class="grid g2"><div class="card"><h3>Sources</h3><p class="hint">Agents search only sources you are entitled to use. Naukri, LinkedIn Recruiter, Indeed and similar portals do not offer open candidate search: use your licensed export or partner API through a JSON feed below. Scraping them breaks their terms, so it is not built in.</p>
+  <label><input type="checkbox" id="gh" style="width:auto" ${gh.enabled?'checked':''}> GitHub public profiles (tech roles, uses must-have skills and first location)</label><label>GitHub token (optional, raises rate limit)</label><input id="ght" value="${esc(gh.token||'')}">
+  <h4>JSON feeds (partner / ATS / portal API)</h4><div id="fd">${feeds.map(f=>feedRow(f)).join('')}</div><button id="af">+ Add feed</button>
+  <h4>Agent goal</h4><div class="row"><div><label>Target qualified</label><input id="at" value="${a.target}"></div><div><label>Min score</label><input id="am" value="${a.minScore}"></div><div><label>Max rounds</label><input id="ar" value="${a.maxRounds}"></div></div>
+  <div class="row" style="margin-top:10px"><button id="ss">Save sources</button><button class="p" id="run">Run agent until target is found</button></div><p class="hint">Sourced profiles land in the first stage marked "needs approval". Nobody is messaged until you approve outreach.</p></div>
+  <div class="card"><h3>Agent runs</h3><div id="runs" class="hint">…</div></div></div>`;
+  $('#af').onclick=()=>$('#fd').insertAdjacentHTML('beforeend',feedRow({}));
+  const collect=()=>{const src=[{type:'github',enabled:$('#gh').checked,token:$('#ght').value}];document.querySelectorAll('.fr').forEach(r=>{const u=$('.u',r).value;if(u)src.push({type:'feed',name:$('.nm',r).value||'feed',url:u,bearer:$('.bt',r).value,enabled:true})});return src};
+  const saveAll=()=>api('PUT','/roles/'+ROLE.id,{sources:collect(),agent:{target:$('#at').value,minScore:$('#am').value,maxRounds:$('#ar').value}});
+  $('#ss').onclick=async()=>{await saveAll();openRole(ROLE.id,true)};
+  $('#run').onclick=async()=>{try{await saveAll();await api('POST',`/roles/${ROLE.id}/agent`,{});showRuns()}catch(e){alert(e.message)}};
+  showRuns();
+}
+const feedRow=f=>`<div class="fr card"><input class="nm" placeholder="name" value="${esc(f.name||'')}"><input class="u" placeholder="https://partner.example/api/candidates" value="${esc(f.url||'')}"><input class="bt" placeholder="bearer token (optional)" value="${esc(f.bearer||'')}"></div>`;
+async function showRuns(){
+  clearInterval(pollT);
+  const go=async()=>{const el=$('#runs');if(!el){clearInterval(pollT);return}const rs=await api('GET',`/roles/${ROLE.id}/runs`);
+    el.innerHTML=rs.map(r=>`<p><b>${esc(r.status)}</b> · ${r.found} new profiles ${r.status=='running'?`<button data-cx="${r.id}">Stop</button>`:''}</p><div class="log">${esc(r.log.join('\n'))}</div>`).join('')||'No runs yet.';
+    el.querySelectorAll('[data-cx]').forEach(b=>b.onclick=()=>api('POST',`/runs/${b.dataset.cx}/cancel`,{}));
+    if(!rs.some(r=>r.status=='running')&&pollT){clearInterval(pollT);pollT=null;const x=await api('GET','/roles/'+ROLE.id);CANDS=x.candidates}};
+  await go();if((await api('GET',`/roles/${ROLE.id}/runs`)).some(r=>r.status=='running'))pollT=setInterval(go,2000);
+}
+async function outreach(){
+  const [pl,kit]=await Promise.all([api('GET',`/roles/${ROLE.id}/portals`),api('POST',`/roles/${ROLE.id}/sharekit`,{})]);let q;try{q=await api('GET','/outreach')}catch(e){q=null}
+  const ck=kit.check||{items:[]};
+  const checkCard=`<div class="card"><h3>Job description check ${ck.ok?'<span class="pill">ready to promote</span>':`<span class="pill">${ck.passed}/${ck.total}</span>`}</h3><p class="hint">Fix these before paying to promote the job on any portal.</p>${ck.items.map(i=>`<div class="hint" style="color:${i.ok||i.optional?'inherit':'#b42318'}">${i.ok?'✓':(i.optional?'○':'✗')} ${esc(i.label)}</div>`).join('')}<div class="row" style="margin-top:10px"><button class="n" id="svt">Save this role as a template</button></div><p class="hint" id="svtm"></p></div>
+  <div class="card"><h3>Apply links by source</h3><p class="hint">Use the matching link on each portal, so every application shows where it came from.</p>${Object.entries(kit.links||{}).map(([k,u])=>`<div class="row" style="gap:8px;align-items:center"><b style="min-width:90px">${esc(k)}</b><input readonly value="${esc(u)}"></div>`).join('')}</div>`;
+  $('#tb').innerHTML=checkCard+`<div class="card"><h3>Free channels: post this role</h3><p class="hint">Google Jobs picks up your apply page automatically (submit the sitemap once in Search Console). Paste the text below into the free portals. Free limits change, so check each portal.</p><textarea id="kt" readonly style="min-height:110px">${esc(kit.text)}</textarea><div class="row" style="margin:8px 0"><button id="kc" class="n">Copy text</button><a href="${esc(kit.whatsapp)}" target="_blank" rel="noopener">Share on WhatsApp</a></div>${kit.channels.map(c=>c.link?`<p><a href="${esc(c.link)}" target="_blank" rel="noopener">${esc(c.name)}</a></p>`:`<p class="hint">${esc(c.name)}</p>`).join("")}</div><div class="grid g2"><div class="card"><h3>1. Find people in the portals</h3><p class="hint">Open these in your own signed-in browser (or let Claude in Chrome do it in your session). Capture each good profile into this role; nothing is sent from here.</p>${pl.map(p=>p.url?`<p><a href="${esc(p.url)}" target="_blank" rel="noopener">${esc(p.label)}</a></p>`:`<p class="hint">${esc(p.label)}</p>`).join('')}
+  <h4>Automation access</h4><p class="hint">A browser agent posts captured profiles with an API key: <code>POST /api/roles/${ROLE.id}/capture</code> with <code>{portal, profiles:[{name,title,headline,skills,location,years,profileUrl}]}</code>.</p><button id="ak">Generate new API key</button><p id="akv" class="ok" style="word-break:break-all"></p></div>
+  <div class="card"><h3>2. Approve and send outreach${q?` (${q.sentToday}/${q.cap} today)`:""}</h3>${q?"":'<p class="err">Portal outreach and the sourcing copilot need a paid plan. <a href="/pricing" target="_blank">See pricing</a></p>'}<p class="hint">Drafts use only facts in the profile and include an opt-out line. Approve, send it in the portal (or let the agent), then mark it sent. The daily cap protects your portal accounts from restrictions.</p>
+  ${(q?q.items:[]).filter(x=>x.roleId==ROLE.id).map(x=>`<div class="cc" style="cursor:default"><span class="sc">${x.score}</span><b>${esc(x.name)}</b> <small>${esc(x.source)}</small> ${x.profileUrl&&/^https?:\/\//.test(x.profileUrl)?`<a href="${esc(x.profileUrl)}" target="_blank" rel="noopener">profile</a>`:''}<p class="hint">${esc(x.draft)}</p>${x.approved?`<button data-sent="${x.id}" class="p">Mark sent</button>`:`<button data-ap="${x.id}">Approve</button>`}</div>`).join('')||'<p class="hint">Queue is empty.</p>'}<p id="oe" class="err"></p></div></div>`;
+  $('#kc').onclick=()=>navigator.clipboard.writeText(kit.text);
+  $('#svt').onclick=async()=>{const name=prompt('Template name:',ROLE.title);if(!name)return;await api('POST','/role-templates',{fromRole:ROLE.id,name});$('#svtm').textContent='Saved. New roles can start from "'+name+'".'};$('#ak').onclick=async()=>{$('#akv').textContent=(await api('POST','/apikey',{})).apiKey+'  (shown once)'};
+  document.querySelectorAll('[data-ap]').forEach(b=>b.onclick=async()=>{await api('POST',`/candidates/${b.dataset.ap}/approve-outreach`,{});outreach()});
+  document.querySelectorAll('[data-sent]').forEach(b=>b.onclick=async()=>{try{await api('POST',`/candidates/${b.dataset.sent}/outreach-sent`,{portal:'linkedin'});outreach()}catch(e){$('#oe').textContent=e.message}});
+}
+
+const PORTALS=[
+ ['LinkedIn','People search and free job post','https://www.linkedin.com/login','Sign in with your own account. Best for experienced and mid-level profiles.'],
+ ['Naukri / Resdex','Largest Indian portal. Resume database needs your paid recruiter seat','https://www.naukri.com/nlogin/login','Free job posting is limited. Resume search needs a paid plan.'],
+ ['Indeed','Free job listing for employers','https://secure.indeed.com/auth','Agencies are not eligible for the free tier.'],
+ ['foundit','Recruiter portal','https://www.foundit.in/rio/login','Paid recruiter seat for resume search.'],
+ ['Internshala','Freshers and 2023-26 graduates','https://internshala.com/login/employer','Free postings, check the monthly limit.'],
+ ['Apna','Entry-level and operations hiring','https://employer.apna.co/','Free for employers, mostly non-IT.'],
+ ['Cutshort','Tech roles','https://cutshort.io/login','Free base tier.'],
+ ['Freshersworld','Freshers','https://www.freshersworld.com/','Free posting.']];
+function portals(){
+  $('#tb').innerHTML=`<div class="card"><h3>Portal hub</h3><p class="hint"><span class="dot"></span>For your safety, Hirewith never asks for or stores portal passwords. You (or the Claude browser pane in your own session) sign in on each portal's own site. Profiles found there are captured into this role, and everything done is logged under Activity.</p>
+  ${PORTALS.map(p=>`<div class="pf"><div style="flex:1"><b>${esc(p[0])}</b><br><span class="hint">${esc(p[1])}. ${esc(p[3])}</span></div><a class="btn" href="${esc(p[2])}" target="_blank" rel="noopener">Open and sign in</a></div>`).join('')}</div>
+  <div class="card"><h3>This role's apply page</h3><p class="hint">Share this link on every portal and in WhatsApp groups. It is also listed on Google Jobs.</p><input readonly value="${esc(APPLY)}" onclick="this.select()"></div>`;
+}
+function activity(){
+  const bySrc={};CANDS.forEach(c=>bySrc[c.source]=(bySrc[c.source]||0)+1);
+  const icon={search:'Search',research:'Research',capture:'Capture',note:'Note',post:'Posted'};
+  $('#tb').innerHTML=`<div class="grid g2"><div class="card"><h3>Sourcing and research log</h3><p class="hint">Everything the agent or your team did for this role: searches, what was found, and what was learned.</p>
+  ${ACT.map(a=>`<div class="pf" style="align-items:flex-start"><span class="pill">${esc(icon[a.kind]||a.kind)}</span><div style="flex:1"><b>${esc(a.title)}</b>${a.portal?` <span class="hint">on ${esc(a.portal)}</span>`:''}<br><span class="hint">${new Date(a.ts).toLocaleString()}${a.viewed?' · '+a.viewed+' profiles viewed':''}${a.captured?' · '+a.captured+' captured':''}</span><div>${esc(a.detail)}</div>${a.url?`<a href="${esc(a.url)}" target="_blank" rel="noopener" class="hint">open</a>`:''}</div></div>`).join('')||'<p class="hint">Nothing logged yet.</p>'}</div>
+  <div><div class="card"><h3>Pipeline by source</h3>${Object.entries(bySrc).map(([k,v])=>`<div class="pf"><b>${esc(k)}</b><span>${v}</span></div>`).join('')||'<p class="hint">No candidates yet.</p>'}</div>
+  <div class="card"><h3>Pricing logic used</h3><p class="hint">Free plan to prove value, pay per hire (Rs 4,999) for contract hiring, flat plans for volume. A recruiter agency commonly charges about 8.33% of annual CTC per hire.</p></div></div></div>`;
+}
+function account(){
+  $('#app').innerHTML=`<div class="card" style="max-width:560px;margin:22px auto"><h2>Account</h2><p class="hint">${esc(ME.name)} · ${esc(ME.email)}</p><h3>Change password</h3><label>Current password</label><input id="p0" type="password"><label>New password (8+ characters)</label><input id="p1" type="password"><p id="pm" class="err"></p><div class="row"><button id="cx">Back</button><button class="p" id="sv">Change password</button></div></div>`;
+  $('#cx').onclick=roles;
+  $('#sv').onclick=async()=>{try{await api('POST','/password',{old:$('#p0').value,next:$('#p1').value});$('#pm').className='ok';$('#pm').textContent='Password changed'}catch(e){$('#pm').className='err';$('#pm').textContent=e.message}};
+}
+function imp(){
+  $('#tb').innerHTML=`<div class="card" style="max-width:760px"><h3>Import candidates</h3><p class="hint">Paste CSV with a header row. Columns: name,email,phone,title,skills,years,location,text. Skills separated by ; or ,</p><textarea id="csv" style="min-height:160px" placeholder="name,email,phone,title,skills,years,location\nAsha Rao,asha@example.com,+919800000000,Product Manager,&quot;roadmaps, SQL&quot;,6,Hyderabad"></textarea>
+  <label style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" id="cons" style="width:auto;margin-top:3px"> These people have agreed to be contacted by us about this role (or I have another lawful basis). Leave unticked to review and approve each one first.</label><p id="im"></p><button class="p" id="go">Import</button></div>
+  <div class="card" style="max-width:760px"><h3>LinkedIn applicants</h3><p class="hint">For people who applied to this role's LinkedIn job post with Easy Apply. Paste the applicant export from LinkedIn (CSV, LinkedIn's own column names such as First Name, Last Name, Email Address, Phone Number, Headline, Location, Profile URL are understood). They join the journey as applicants and get its Applied message. Better still: set the LinkedIn post to send applicants to <code>${esc(location.origin)}/apply/${esc(ROLE.slug)}?src=linkedin</code> and they arrive here on their own.</p><textarea id="licsv" style="min-height:140px" placeholder="First Name,Last Name,Email Address,Phone Number,Headline,Location,Profile URL"></textarea><p id="lim"></p><button class="p" id="ligo">Import LinkedIn applicants</button>
+  <p class="hint">Browser agent: <code>POST /api/roles/${ROLE.id}/linkedin-applicants</code> with <code>{applicants:[{name,email,phone,headline,location,profileUrl,screening}]}</code> and the API key from Outreach.</p></div>`;
+  $('#ligo').onclick=async()=>{const rows=parseCSV($('#licsv').value.trim());if(rows.length<2){$('#lim').textContent='Need a header and at least one row';return}
+    const h=rows[0].map(x=>x.trim());const as=rows.slice(1).filter(r=>r.some(Boolean)).map(r=>Object.fromEntries(h.map((k,i)=>[k,r[i]||''])));
+    try{const r=await api('POST',`/roles/${ROLE.id}/linkedin-applicants`,{applicants:as});$('#lim').className='ok';$('#lim').textContent=`Added ${r.added.length}, skipped ${r.duplicates.length}`;const x=await api('GET','/roles/'+ROLE.id);CANDS=x.candidates}catch(e){$('#lim').className='err';$('#lim').textContent=e.message}};
+  $('#go').onclick=async()=>{const rows=parseCSV($('#csv').value);if(rows.length<2){$('#im').textContent='Need a header and at least one row';return}
+    const h=rows[0].map(x=>x.trim().toLowerCase());const cs=rows.slice(1).filter(r=>r.some(Boolean)).map(r=>Object.fromEntries(h.map((k,i)=>[k,r[i]||''])));
+    const r=await api('POST',`/roles/${ROLE.id}/import`,{candidates:cs,consent:$('#cons').checked});$('#im').textContent=`Added ${r.added}, duplicates skipped ${r.duplicates}`;const x=await api('GET','/roles/'+ROLE.id);CANDS=x.candidates};
+}
+function parseCSV(t){const out=[];let row=[],f='',q=false;for(let i=0;i<t.length;i++){const c=t[i];if(q){if(c=='"'&&t[i+1]=='"'){f+='"';i++}else if(c=='"')q=false;else f+=c}else if(c=='"')q=true;else if(c==','){row.push(f);f=''}else if(c=='\n'||c=='\r'){if(c=='\r'&&t[i+1]=='\n')i++;row.push(f);out.push(row);row=[];f=''}else f+=c}row.push(f);out.push(row);return out}
+async function outbox(){
+  const ms=(await api('GET','/outbox')).filter(m=>CANDS.some(c=>c.id==m.candidateId));
+  const who=id=>(CANDS.find(c=>c.id==id)||{}).name||'';
+  const label=m=>m.status==='dry-run'?'<span class="pill v-maybe">not sent</span>':/^sent/.test(m.status)?`<span class="pill v-fit">${esc(m.status)}</span>`:`<span class="pill">${esc(m.status)}</span>`;
+  const act=m=>m.status==='dry-run'&&m.channel==='whatsapp'&&waNum(m.to)?`<a class="btn" href="https://wa.me/${waNum(m.to)}?text=${encodeURIComponent(m.body)}" target="_blank" rel="noopener">Send on WhatsApp</a>`:m.status==='dry-run'&&m.channel==='email'&&m.to?`<a class="btn" href="mailto:${encodeURIComponent(m.to)}?subject=${encodeURIComponent(m.subject||'')}&body=${encodeURIComponent(m.body)}">Send by email</a>`:'';
+  $('#tb').innerHTML=`${ms.some(m=>m.status==='dry-run')?'<p class="hint">Messages marked <b>not sent</b> were only recorded, because WhatsApp and email are not connected to Hirewith. Use the buttons to send them from your own WhatsApp or email.</p>':''}<table class="tbl"><thead><tr><th>When</th><th>Candidate</th><th>Channel</th><th>Status</th><th>Message</th><th></th></tr></thead><tbody>${ms.map(m=>`<tr style="cursor:default"><td>${new Date(m.ts).toLocaleString()}</td><td>${esc(who(m.candidateId))}<div class="hint">${esc(m.to)}</div></td><td>${esc(m.channel)}</td><td>${label(m)}</td><td class="hd">${esc(m.body)}</td><td>${act(m)}</td></tr>`).join('')||'<tr><td colspan="6">No messages yet</td></tr>'}</tbody></table>`;
+}
+boot();
+</script></body></html>

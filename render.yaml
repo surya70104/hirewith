@@ -1,0 +1,31 @@
+services:
+  - type: web
+    name: whhoohh-hiring
+    runtime: docker
+    plan: free               # sleeps after 15 min idle; data is kept by the encrypted GitHub backup below
+    healthCheckPath: /
+    domains:
+      - hirewith.whhoohh.com
+    envVars:
+      - key: HIRING_BASE_URL
+        value: https://hirewith.whhoohh.com
+      - key: HIRING_DATA
+        value: /tmp/hiring-data
+      - key: HIRING_INVITE
+        generateValue: true
+      - key: HIRING_ADMIN_KEY
+        generateValue: true
+      - key: HIRING_BACKUP_KEY
+        generateValue: true
+      - key: HIRING_BACKUP_REPO
+        value: whhoohh/whhoohh-hiring-data
+      - key: HIRING_BACKUP_TOKEN
+        sync: false          # fine-grained GitHub token, Contents read/write on the data repo only
+      - key: HIRING_WA_TOKEN
+        sync: false          # Meta WhatsApp Cloud API token (same as the CRM's META_WA_TOKEN)
+      - key: HIRING_WA_PHONE_ID
+        sync: false          # sending number's Phone number ID (same as the CRM's META_WA_PHONE_NUMBER_ID)
+      - key: HIRING_WA_ALERT_TO
+        value: "918178649332" # hiring desk: every applicant action is alerted here
+      - key: HIRING_WA_ALERT_TEMPLATE
+        sync: false          # approved template with one body variable, used outside Meta's 24-hour window

@@ -1,0 +1,12 @@
+{
+  "name": "whhoohh-hiring",
+  "version": "0.1.0",
+  "description": "Multi-company hiring workspace: requirements form, configurable hiring journey, sourcing agents, consented outreach, assignments.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test"
+  },
+  "engines": { "node": ">=18" },
+  "private": true
+}

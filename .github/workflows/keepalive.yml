@@ -1,0 +1,24 @@
+# Keeps hirewith.whhoohh.com awake during Indian working hours.
+# Render's free plan sleeps after 15 minutes without traffic, and the next visitor then waits about a minute.
+# This pings the site every 14 minutes from about 08:30 to 21:30 IST (03:00-15:59 UTC), which fits GitHub's
+# 2,000 free Actions minutes a month for private repositories (about 1,700 minutes, plus room for CI).
+# Remove this file once Hirewith moves to an always-on plan.
+name: keepalive
+on:
+  schedule:
+    - cron: '*/14 3-15 * * *'
+  workflow_dispatch: {}
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Wake Hirewith
+        run: |
+          for i in 1 2 3; do
+            code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 90 https://hirewith.whhoohh.com/) || true
+            echo "attempt $i: HTTP $code"
+            [ "$code" = "200" ] && exit 0
+            sleep 10
+          done
+          echo "Hirewith did not answer 200" && exit 1
