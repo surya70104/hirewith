@@ -29,7 +29,7 @@ Levrox Financial Content Writer: [docs/clients/levrox/README.md](../clients/levr
 ADR-0004 (explainable scoring), ADR-0005 (foundation roles), ADR-0008 (budget internal), ADR-0011 (writing samples mandatory for content roles).
 
 ## Gaps
-FEAT-027 (in progress): in Roles → New, upload the JD (PDF, DOCX, XLSX, CSV, TXT) or paste it to pre-fill the form, then check every filled field.
+FEAT-027 (in progress): in Roles → New, click Upload beside "Role details" and choose the JD (PDF, DOCX, XLSX, CSV, TXT) to pre-fill the form, then check every filled field.
 
 ## Agent command
 `/onboard-role`

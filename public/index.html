@@ -94,12 +94,13 @@ async function newRole(){
   let TPLS=[];try{TPLS=await api('GET','/role-templates')}catch{}
   $('#app').innerHTML=ph('<span>Roles</span><span>/</span><b>New role</b>','New role: hiring manager form')+
   (TPLS.length?`<div class="card"><label for="tpl" style="margin-top:0">Start from a template</label><select id="tpl"><option value="">Blank form</option>${TPLS.map(t=>`<option value="${t.id}">${esc(t.name)}</option>`).join('')}</select><p class="hint">Fills the job description, must-haves, knowledge questions and answer rubric. Edit anything before creating the role.</p></div>`:'')+
-  `<div class="card"><h2 style="margin-top:0">Fill from a document</h2><p class="hint">Upload the job description (PDF, Word .docx, Excel .xlsx, CSV or text, up to 5 MB). The form below fills itself; check it before you create the role.</p>
-  <label for="jdf">Job description file</label><input type="file" id="jdf" accept=".pdf,.docx,.xlsx,.csv,.txt">
-  <details style="margin-top:10px"><summary>Or paste the text</summary><textarea id="jdt" rows="8" aria-label="Job description text"></textarea><button type="button" id="jdb">Fill the form</button></details>
-  <p class="hint" id="jdm" role="status"></p></div>`+
   formSections({},'')+`<div class="sticky-bar"><p class="err" id="ferr"></p><button id="cx">Cancel</button><button class="p" id="sv">Create role</button></div>`;
   Shell.active('roles');scrollTo(0,0);
+  // "Upload" beside "Role details": opens the file picker, and the chosen job description fills the form.
+  const head=$('#app .sect h2');
+  head.insertAdjacentHTML('beforebegin','<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap"><button type="button" class="p" id="jdb" title="Upload a job description (PDF, Word, Excel, CSV or text, up to 5 MB) to fill the form">Upload</button><input type="file" id="jdf" accept=".pdf,.docx,.xlsx,.csv,.txt" hidden></div>');
+  head.style.margin='0';head.previousElementSibling.prepend(head);
+  $('#app .sect .hint').insertAdjacentHTML('afterend','<p class="hint" id="jdm" role="status"></p>');
   $('#cx').onclick=roles;
   const tp=$('#tpl');if(tp)tp.onchange=async()=>{if(!tp.value)return;const t=await api('GET','/role-templates/'+tp.value);$('#f_title').value=t.title;FIELDS.forEach(([k])=>{const el=$('#f_'+k);if(el&&t.form[k]!=null)el.value=t.form[k]});touched=true};
   let touched=false;const det=$('#f_introDetails');det.oninput=()=>touched=true;
@@ -110,7 +111,7 @@ async function newRole(){
     document.querySelectorAll('.was-filled').forEach(e=>e.classList.remove('was-filled'));r.filled.forEach(k=>$('#f_'+k)?.classList.add('was-filled'));
     msg.textContent=[r.filled.length?`Filled ${r.filled.length} field${r.filled.length>1?'s':''} (outlined in blue). Check them before creating the role.`:'Nothing could be filled.',...r.notes].join(' ');suggest()}catch(e){msg.textContent=e.message}};
   $('#jdf').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)fill(()=>jdPayload(f))};
-  $('#jdb').onclick=()=>fill(async()=>({text:$('#jdt').value}));
+  $('#jdb').onclick=()=>$('#jdf').click();
   $('#sv').onclick=async()=>{try{const form={};FIELDS.forEach(([k])=>form[k]=$('#f_'+k).value);const r=await api('POST','/roles',{title:$('#f_title').value,form});openRole(r.id)}catch(e){$('#ferr').textContent=e.message}};
 }
 

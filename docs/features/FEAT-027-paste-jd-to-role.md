@@ -8,7 +8,7 @@
 A hiring manager already has the job description as a document or sheet, and retypes it field by field into the New role form.
 
 ## Outcome
-Upload a PDF, DOCX, XLSX, CSV or TXT file (or paste the text) and the New role form is filled. The manager checks it and creates the role.
+Click Upload beside "Role details", choose a PDF, DOCX, XLSX, CSV or TXT file, and the New role form is filled. The manager checks it and creates the role.
 
 ## Scope
 - In: New role form; title, description, skills, experience, location, work mode, openings, hard requirements, screening questions and other fields the document labels.
