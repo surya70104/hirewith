@@ -1,4 +1,5 @@
 import { Fragment, useState } from 'react';
+import { api } from '../../api.js';
 import CandidatePanel from './CandidatePanel.jsx';
 
 const FILTERS = [
@@ -9,10 +10,25 @@ const FILTERS = [
 ];
 const searchable = (c) => [c.name, c.title, c.location, c.email, c.phone, c.verdictNote, (c.skills || []).join(' '), c.text].join(' ').toLowerCase();
 
-export default function Candidates({ people, journey, reload, open, setOpen }) {
+export default function Candidates({ roleId, people, journey, reload, open, setOpen }) {
   const [filter, setFilter] = useState('all');
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState('score');
+  const [invited, setInvited] = useState('');
+  // shows who would be emailed and asks first; nothing goes out without the confirmation
+  const invite = async () => {
+    const url = `/roles/${roleId}/invite-talk`;
+    try {
+      const preview = await api('POST', url, { preview: true });
+      if (!preview.count) return setInvited('Nobody is waiting for an invitation.');
+      const sample = preview.samples[0];
+      if (!window.confirm(`Email ${preview.count} candidate(s) an invitation?\n\nExample, to ${sample.name}:\n${sample.subject}\n\n${sample.body.slice(0, 500)}…`)) return;
+      setInvited('Sending…');
+      const r = await api('POST', url, {});
+      setInvited(`Sent ${r.sent}, failed ${r.failed}.`);
+      await reload();
+    } catch (e) { setInvited(e.message); }
+  };
 
   if (!people.length) return <div className="card blank"><h3>No applicants yet.</h3><p>Share the apply link. Everyone who applies appears here, ranked by score.</p></div>;
   const keep = FILTERS.find(([key]) => key === filter)[2];
@@ -33,6 +49,8 @@ export default function Candidates({ people, journey, reload, open, setOpen }) {
           <option value="score">Best score</option>
           <option value="new">Newest</option>
         </select>
+        <button onClick={invite}>Invite to conversation</button>
+        <span className="hint" role="status">{invited}</span>
       </div>
       <div className="scroll-x">
         <table className="tbl applicants">

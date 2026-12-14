@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { api } from '../../api.js';
+import Schedule from './Schedule.jsx';
 
 const waLink = (phone, text) => {
   let d = String(phone || '').replace(/\D/g, '').replace(/^0+/, '');
@@ -74,6 +75,8 @@ export default function CandidatePanel({ c, journey, reload }) {
           {c.assignment.questions.map((q) => <p key={q.id}><b>{q.q}</b><br />{c.assignment.answers?.find((a) => a.id === q.id)?.a || '—'}</p>)}
         </details>
       )}
+
+      <Schedule c={c} reload={reload} />
 
       <h4>Notes</h4>
       {(c.notes || []).map((n) => <p key={n.ts}>{n.text}<br /><span className="hint">{n.by} · {when(n.ts)}</span></p>)}

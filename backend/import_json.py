@@ -9,13 +9,13 @@ import sys
 from pathlib import Path
 
 from app.core import clean, now
-from app.db import Activity, Candidate, Company, Hire, Invite, Message, Question, Resume, Role, Session
+from app.db import Activity, CompanySettings, RoleSourcing, Task, Candidate, Company, Hire, Invite, Message, Question, Resume, Role, Session
 
 
 def main(path: str) -> None:
     with open(path, encoding="utf-8") as handle:
         old = clean(json.load(handle))
-    added = {"companies": 0, "invites": 0, "roles": 0, "candidates": 0, "resumes": 0, "messages": 0, "questions": 0, "hires": 0, "activity": 0}
+    added = {"companies": 0, "invites": 0, "roles": 0, "candidates": 0, "resumes": 0, "messages": 0, "questions": 0, "hires": 0, "activity": 0, "settings": 0, "tasks": 0, "sourcing": 0}
     with Session() as db:
         for c in old.get("companies", []):
             if not db.get(Company, c["id"]):
@@ -62,6 +62,18 @@ def main(path: str) -> None:
             if a.get("roleId") and db.get(Role, a["roleId"]) and not db.get(Activity, a["id"]):
                 db.add(Activity(id=a["id"], company_id=a["companyId"], role_id=a["roleId"], ts=a.get("ts") or now(), data=a))
                 added["activity"] += 1
+        for c in old.get("companies", []):
+            if c.get("settings") and db.get(Company, c["id"]) and not db.get(CompanySettings, c["id"]):
+                db.add(CompanySettings(company_id=c["id"], data=c["settings"]))
+                added["settings"] += 1
+        for t in old.get("tasks", []):
+            if db.get(Company, t.get("companyId")) and not db.get(Task, t["id"]):
+                db.add(Task(id=t["id"], company_id=t["companyId"], ts=t.get("createdAt") or now(), data=t))
+                added["tasks"] += 1
+        for r in old.get("roles", []):
+            if (r.get("sources") or r.get("agent")) and db.get(Role, r["id"]) and not db.get(RoleSourcing, r["id"]):
+                db.add(RoleSourcing(role_id=r["id"], data={"sources": r.get("sources") or [], "agent": r.get("agent") or {"target": 20, "minScore": 65, "maxRounds": 5}}))
+                added["sourcing"] += 1
         db.commit()
     print("Added:", ", ".join(f"{n} {name}" for name, n in added.items()))
 

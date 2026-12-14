@@ -7,6 +7,9 @@ import CandidatePage from './pages/CandidatePage.jsx';
 import RolePage from './pages/RolePage.jsx';
 import Auth from './pages/Auth.jsx';
 import RoleForm from './pages/RoleForm.jsx';
+import Calendar from './pages/Calendar.jsx';
+import Interviews from './pages/Interviews.jsx';
+import Settings from './pages/Settings.jsx';
 import Roles from './pages/Roles.jsx';
 
 // Two addresses are for applicants and need no sign-in: /apply/<role> and /c/<their token>.
@@ -47,6 +50,9 @@ function Workspace() {
         {view.name === 'role' && !view.id && <RoleForm go={go} changed={refresh} />}
         {view.name === 'role' && view.id && <RolePage key={view.id} id={view.id} go={go} changed={refresh} />}
         {view.name === 'account' && <Account me={me} />}
+        {view.name === 'calendar' && <Calendar />}
+        {view.name === 'interviews' && <Interviews />}
+        {view.name === 'settings' && <Settings />}
       </main>
     </>
   );

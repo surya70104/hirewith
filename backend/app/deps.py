@@ -1,11 +1,12 @@
 """Things every route file needs."""
+import hashlib
 import os
 import re
 
 from fastapi import Depends, Request
 
 from .core import PLANS, Throttle, now_ms, token_hash
-from .db import Company, LoginSession, Session
+from .db import ApiKey, Company, LoginSession, Session
 
 COOKIE = "wh_sess"
 MAX_AGE = 14 * 86400
@@ -25,6 +26,13 @@ def database():
 
 
 def signed_in(request: Request, db=Depends(database)) -> Company:
+    # an API key, for a browser agent or other automation acting for the company
+    bearer = re.fullmatch(r"Bearer (wh_[a-f0-9]{40})", request.headers.get("authorization", ""))
+    if bearer:
+        key = db.query(ApiKey).filter(ApiKey.key_hash == hashlib.sha256(bearer.group(1).encode()).hexdigest()).first()
+        if not key:
+            raise ApiError(401, "sign in required")
+        return db.get(Company, key.company_id)
     token = request.cookies.get(COOKIE)
     row = db.get(LoginSession, token_hash(token)) if token else None
     if not row or now_ms() - row.created_ms > MAX_AGE * 1000:

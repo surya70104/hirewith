@@ -10,10 +10,10 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import delete, func, select
 
-from . import applicants, candidates, sharing
+from . import applicants, candidates, messaging, scheduling, sharing, sourcing
 from .core import (DEFAULT_INTRO, DEFAULT_JOURNEY, FORM_KEYS, PLANS, check_password, hash_password, new_id, now, now_ms,
                    slugify, suggest_intro_details, token_hash)
-from .db import BACKEND, Activity, Candidate, Company, Hire, Invite, LoginSession, Question, Role
+from .db import BACKEND, Activity, Candidate, Company, Hire, Invite, LoginSession, Question, Role, RoleSourcing, Run
 from .models import Body
 from .deps import (ApiError, BASE_URL, COOKIE, LOCAL, MAX_AGE, client, database, plan_of, signed_in, throttle)
 
@@ -55,6 +55,8 @@ async def security_headers(request: Request, call_next):
             "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; img-src 'self' data: https://fastapi.tiangolo.com")
     if request.url.path.startswith("/api"):
         response.headers["Cache-Control"] = "no-store"
+    elif response.headers.get("content-type", "").startswith("text/html"):
+        response.headers["Cache-Control"] = "no-cache"  # so an update is seen at once
     return response
 
 
@@ -159,6 +161,8 @@ def me(co: Company = Depends(signed_in), db=Depends(database)):
 
 @app.post("/api/password", tags=["Accounts"])
 def change_password(body: PasswordChange, request: Request, co: Company = Depends(signed_in), db=Depends(database)):
+    if not request.cookies.get(COOKIE):
+        raise ApiError(401, "sign in required")
     if not check_password(body.old, co.salt, co.hash):
         raise ApiError(403, "current password is wrong")
     if len(body.next) < 8:
@@ -282,6 +286,8 @@ def delete_role(role_id: str, co: Company = Depends(signed_in), db=Depends(datab
     candidates.remove_candidates(db, Candidate.role_id == role.id)
     db.execute(delete(Question).where(Question.role_id == role.id))
     db.execute(delete(Activity).where(Activity.role_id == role.id))
+    db.execute(delete(Run).where(Run.role_id == role.id))
+    db.execute(delete(RoleSourcing).where(RoleSourcing.role_id == role.id))
     db.delete(role)
     db.commit()
     return {"ok": True}
@@ -290,6 +296,9 @@ def delete_role(role_id: str, co: Company = Depends(signed_in), db=Depends(datab
 app.include_router(candidates.router)
 app.include_router(applicants.router)
 app.include_router(sharing.router)
+app.include_router(messaging.router)
+app.include_router(scheduling.router)
+app.include_router(sourcing.router)
 # Windows may not know these; browsers refuse module scripts served as plain text
 mimetypes.add_type("text/javascript", ".js")
 mimetypes.add_type("text/javascript", ".mjs")

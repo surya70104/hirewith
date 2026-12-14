@@ -16,6 +16,7 @@ from .core import clean, new_id, now, split_list
 from .db import BACKEND, Candidate, Company, Message, Question, Resume, Role
 from .deps import ApiError, BASE_URL, client, database, plan_of, public_name, signed_in, throttle
 from .journey import change, intro_message, move, talk_questions
+from .messaging import alert_desk
 from .scoring import has_term, knowledge_questions, norm, number, score_candidate
 
 router = APIRouter()
@@ -197,6 +198,7 @@ def save_application(db, role: Role, body: dict, file, link: str, name: str, ema
     ahead = next((s for s in role.journey if s.get("autoAdvanceMin") and row.data["score"] >= s["autoAdvanceMin"]), None)
     if ahead:
         move(db, co, role, row, ahead["id"], f"score {row.data['score']}")
+    alert_desk(db, f"New applicant: {name}\n{role.title} · {co.name}\nScore {row.data['score']}\nReview: {BASE_URL}/")
     db.commit()
     return {"ok": True, "link": f"{BASE_URL}/c/{token}", "role": role.title}
 
@@ -295,6 +297,7 @@ def candidate_talk(token: str, request: Request, body: dict = Depends(read_body)
         if q["required"] and len(answers[i]["a"]) < 40:
             raise ApiError(400, f"Please answer question {i + 1} in a few sentences (at least 40 characters). Specific examples help most.")
     change(row, "Shared the hiring-team conversation", talk={"answers": answers, "submittedAt": now()})
+    alert_desk(db, f"{row.data['name']} ({role.title}, score {row.data.get('score')}) answered the hiring-team questions.")
     db.commit()
     return {"ok": True}
 
@@ -314,6 +317,7 @@ def candidate_question(token: str, request: Request, body: dict = Depends(read_b
         "id": question_id, "companyId": row.company_id, "roleId": row.role_id, "candidateId": row.id, "q": text, "a": "",
         "status": "open", "public": True, "ts": ts}))
     change(row, "Asked a question: " + text[:80])
+    alert_desk(db, f"Question from {row.data['name']}:\n\"{text}\"\nAnswer it: {BASE_URL}/")
     db.commit()
     return {"ok": True}
 
@@ -329,6 +333,7 @@ def remove_candidates(db, *where) -> None:
 @router.delete("/api/public/cand/{token}", tags=["Candidate page"])
 def withdraw(token: str, db=Depends(database)):
     row = by_token(db, token)
+    alert_desk(db, f"{row.data['name']} withdrew and deleted their data.")
     remove_candidates(db, Candidate.id == row.id)
     db.commit()
     return {"ok": True}

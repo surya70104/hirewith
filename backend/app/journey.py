@@ -1,9 +1,11 @@
 """Stages, the messages they send, assignments and the intro. Carried over from server.js."""
 import re
 
+from .company import settings_of
 from .core import DEFAULT_INTRO, new_id, now, split_list
 from .db import Company, Hire, Message, Role
 from .deps import BASE_URL, plan_of, public_name
+from .messaging import deliver
 
 
 def change(row, event: str | None = None, **fields) -> None:
@@ -42,14 +44,36 @@ def record_message(db, co: Company, row, channel: str, to: str, subject: str, bo
         "subject": subject, "body": body, "ts": ts, "status": status, "note": note}))
 
 
-def send_message(db, co: Company, row, channel: str, to: str, subject: str, body: str) -> None:
-    """No provider is connected yet (stage 5): the message is kept in the outbox for the recruiter to send."""
+def send_message(db, co: Company, row, channel: str, to: str, subject: str, body: str) -> str:
+    """Sends when a provider is connected; otherwise the message waits in the outbox for the recruiter."""
     if channel == "whatsapp" and not plan_of(co)["whatsapp"]:
         status, note = "skipped", "WhatsApp needs a paid plan"
     else:
-        status, note = "dry-run", "No provider configured: stored in outbox only"
+        status, note = deliver(co.id, settings_of(db, co.id), channel, to, subject, body)
     record_message(db, co, row, channel, to, subject, body, status, note)
     change(row, f"{channel} {status}")
+    return status
+
+
+def talk_invite(role: Role, c: dict, co: Company) -> dict:
+    """Invitation to the hiring-team conversation, by score. Never reveals scoring keywords."""
+    first, company, link = first_name(c), public_name(role.form, co), f"{BASE_URL}/c/{c.get('token', '')}"
+    at = f" at {company}" if company else ""
+    sign = "\n\nThanks,\nRavi\nWhhoohh Hiring"
+    if (c.get("score") or 0) >= 40:
+        return {"subject": f"{role.title}: your next step", "body": (
+            f"Hi {first},\n\nThanks for applying for the {role.title} role{at}. We've read your application and would like to know you beyond your resume.\n\n"
+            "Please take about 10 minutes to answer a few questions on your application page: the work you're proudest of, a time you pushed harder than expected, "
+            "a time you led, a time you put the team first, and what you'd achieve in your first 90 days. Real examples help most.\n\n"
+            f"{link}\n\nOn the same page you can ask us anything about the role and read answers to other applicants' questions. If you prefer, just reply to this email.{sign}")}
+    years = str(role.form.get("minYears") or "").strip()
+    need = f"{years}+ years of hands-on experience in this kind of role" if years.isdigit() and int(years) else "more hands-on experience in this kind of role than your application shows"
+    return {"subject": f"Your application for {role.title}", "body": (
+        f"Hi {first},\n\nThank you for applying for the {role.title} role{at}. We read every application ourselves.\n\n"
+        f"To be honest with you: this role needs {need}, so we can't move your application forward for it right now. We'd still like to know you. "
+        "On your application page you can tell us about your best work, from a job, college, an internship or your own projects, and what you're aiming for. "
+        "It takes about 10 minutes, we read every answer, and we'll reach out when a role that fits you opens up.\n\n"
+        f"{link}\n\nYou can also ask us anything there, or just reply to this email.{sign}")}
 
 
 def build_assignment(role: Role) -> list[dict]:

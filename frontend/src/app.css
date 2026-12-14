@@ -9,9 +9,13 @@
   .applicants tbody, .applicants tr, .applicants td { display: block; }
   .applicants tr { border-bottom: 1px solid var(--line); padding: 8px 0; }
   .applicants td { border: 0; padding: 4px 16px; }
+  .applicants td:empty { display: none; }
 }
 .applicants td { overflow-wrap: anywhere; }
-.applicants td:empty { display: none; }
+@media (min-width: 701px) {
+  /* all the tabs stay in view, on a second line when needed */
+  .tabs { flex-wrap: wrap; column-gap: 20px; overflow: visible; }
+}
 
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0}
 .row input:not([type=checkbox]){flex:1 1 160px;width:auto;margin:0}
@@ -31,3 +35,6 @@
 .sect .row h2{margin:0}
 label.btn{display:inline-block;cursor:pointer;margin:0}
 .pf-actions{align-items:center}
+.when{width:80px;flex:0 0 auto;font-weight:600}.row .pill{flex:0 0 auto}.struck{text-decoration:line-through;color:var(--mut)}
+.card.row{margin-bottom:16px}
+.row label:not(.check){display:flex;flex-direction:column;gap:4px}.row label:not(.check) input:not([type=checkbox]){flex:0 0 auto;width:150px}

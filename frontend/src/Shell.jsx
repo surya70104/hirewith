@@ -1,7 +1,7 @@
 import { Icon } from './ui.jsx';
 
 // Only screens that exist in the new app are listed.
-const NAV = [['roles', 'Roles'], ['account', 'Account']];
+const NAV = [['roles', 'Roles'], ['calendar', 'Calendar'], ['interviews', 'Interviews'], ['settings', 'Messaging settings'], ['account', 'Account']];
 
 export default function Shell({ me, view, go, signOut }) {
   const { company, usage } = me;

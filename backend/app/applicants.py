@@ -1,14 +1,17 @@
 """What the company does with applicants: move, verdict, notes, contact, intro, messages and questions."""
 import re
+import time
 
 from fastapi import APIRouter, Depends
 from sqlalchemy import select
 
 from .candidates import for_company, normal_phone, remove_candidates, rescore
+from .company import settings_of
 from .core import now
 from .db import Candidate, Company, Message, Question, Role
 from .deps import ApiError, BASE_URL, database, public_name, signed_in
-from .journey import change, first_name, intro_message, move, record_message, send_message, wa_number
+from .journey import change, first_name, intro_message, move, record_message, send_message, talk_invite, wa_number
+from .messaging import WA_LANG, can_email, desk_post, desk_ready
 from .models import Body
 
 router = APIRouter(tags=["Applicants"])
@@ -170,6 +173,70 @@ def delete_candidate(candidate_id: str, co: Company = Depends(signed_in), db=Dep
     remove_candidates(db, Candidate.id == row.id)
     db.commit()
     return {"ok": True}
+
+
+class Template(Body):
+    template: str = ""
+    params: list = []
+    lang: str = ""
+
+
+@router.post("/api/candidates/{candidate_id}/wa-template")
+def whatsapp_template(candidate_id: str, body: Template, co: Company = Depends(signed_in), db=Depends(database)):
+    """An approved template from the hiring desk's business number. The token stays on the server."""
+    row, _ = own(db, co, candidate_id)
+    if not desk_ready():
+        raise ApiError(400, "WhatsApp Cloud API is not set up on the server (HIRING_WA_TOKEN, HIRING_WA_PHONE_ID)")
+    to = wa_number(row.data.get("phone"))
+    if not to:
+        raise ApiError(400, "no valid WhatsApp number on file")
+    name = body.template.strip()
+    if not re.fullmatch(r"[a-z0-9_]{1,512}", name):
+        raise ApiError(400, "template name required")
+    params = [re.sub(r"\s*\n+\s*", " ", str(x if x is not None else ""))[:900] for x in body.params[:10]]
+    components = [{"type": "body", "parameters": [{"type": "text", "text": t} for t in params]}] if params else []
+    ok, error = desk_post({"type": "template", "template": {"name": name, "language": {"code": body.lang or WA_LANG}, "components": components}}, to)
+    status = "sent" if ok else "failed"
+    record_message(db, co, row, "whatsapp", to, name, f"[template {name}] " + " | ".join(params), status, "WhatsApp Cloud API template" if ok else error)
+    change(row, f"WhatsApp template {name} {status}")
+    db.commit()
+    if not ok:
+        raise ApiError(502, error or "WhatsApp did not accept the message")
+    return {"status": status}
+
+
+class Invite(Body):
+    preview: bool = False
+
+
+@router.post("/api/roles/{role_id}/invite-talk")
+def invite_talk(role_id: str, body: Invite, co: Company = Depends(signed_in), db=Depends(database)):
+    """Email everyone who has not shared their story yet. preview shows who and what, and sends nothing."""
+    role = db.get(Role, role_id)
+    if not role or role.company_id != co.id:
+        raise ApiError(404, "not found")
+    ended = {s["id"] for s in role.journey if s.get("type") == "end"}
+    waiting = [r for r in db.scalars(select(Candidate).where(Candidate.role_id == role.id))
+               if not r.data.get("sourced") and r.data.get("email") and r.data.get("outreachOk") and not (r.data.get("talk") or {}).get("submittedAt")
+               and not r.data.get("talkInvitedAt") and r.data.get("verdict") != "not-fit" and r.data.get("stageId") not in ended]
+    if body.preview:
+        strong = [r for r in waiting if (r.data.get("score") or 0) >= 40]
+        samples = strong[:1] + [r for r in waiting if (r.data.get("score") or 0) < 40][:1]
+        return {"count": len(waiting), "strong": len(strong),
+                "samples": [{"name": r.data["name"], "score": r.data.get("score"), **talk_invite(role, r.data, co)} for r in samples]}
+    if not can_email(settings_of(db, co.id)):
+        raise ApiError(400, "Connect an email sender first (Messaging settings).")
+    sent = failed = 0
+    for row in waiting[:120]:
+        invite = talk_invite(role, row.data, co)
+        if send_message(db, co, row, "email", row.data["email"], invite["subject"], invite["body"]) == "sent":
+            change(row, talkInvitedAt=now())
+            sent += 1
+        else:
+            failed += 1
+        db.commit()  # each one is saved as it goes, so nobody is emailed twice if this stops half way
+        time.sleep(0.4)  # gentle on the mailbox
+    return {"sent": sent, "failed": failed, "left": len(waiting) - sent}
 
 
 @router.get("/api/outbox")

@@ -7,6 +7,9 @@ import Messages from './role/Messages.jsx';
 import Pipeline from './role/Pipeline.jsx';
 import Questions from './role/Questions.jsx';
 import Share from './role/Share.jsx';
+import { Activity, Import } from './role/ImportActivity.jsx';
+import LinkedInTracker from './role/LinkedInTracker.jsx';
+import Sourcing from './role/Sourcing.jsx';
 import RoleForm from './RoleForm.jsx';
 
 export default function RolePage({ id, go, changed }) {
@@ -24,7 +27,7 @@ export default function RolePage({ id, go, changed }) {
   // after any change: the list, and the counts in the sidebar
   const reload = async () => { await load(); await changed(); };
   const show = (candidate) => { setOpen(candidate); setTab('candidates'); };
-  const TABS = [['candidates', `Candidates (${candidates.length})`], ['pipeline', 'Pipeline'], ['questions', 'Q&A'], ['share', 'Post & Share'],
+  const TABS = [['candidates', `Candidates (${candidates.length})`], ['pipeline', 'Pipeline'], ['questions', 'Q&A'], ['share', 'Post & Share'], ['sourcing', 'Sourcing'], ['import', 'Import'], ['linkedin', 'LinkedIn'], ['activity', 'Activity'],
     ['requirements', 'Requirements'], ['journey', 'Journey'], ['messages', 'Messages']];
   return (
     <>
@@ -40,13 +43,17 @@ export default function RolePage({ id, go, changed }) {
           <button key={key} className={tab === key ? 'on' : ''} onClick={() => setTab(key)}>{label}</button>
         ))}
       </div>
-      {tab === 'candidates' && <Candidates people={candidates} journey={role.journey} reload={reload} open={open} setOpen={setOpen} />}
+      {tab === 'candidates' && <Candidates roleId={id} people={candidates} journey={role.journey} reload={reload} open={open} setOpen={setOpen} />}
       {tab === 'pipeline' && <Pipeline people={candidates} journey={role.journey} reload={reload} show={show} />}
       {tab === 'questions' && <Questions roleId={id} />}
       {tab === 'share' && <Share role={role} people={candidates} activity={data.activity} applyUrl={applyUrl} reload={reload} />}
       {tab === 'requirements' && <RoleForm id={id} go={go} changed={changed} embedded />}
       {tab === 'journey' && <Journey role={role} reload={reload} />}
       {tab === 'messages' && <Messages people={candidates} />}
+      {tab === 'sourcing' && <Sourcing roleId={id} reload={reload} />}
+      {tab === 'import' && <Import roleId={id} reload={reload} />}
+      {tab === 'linkedin' && <LinkedInTracker roleId={id} />}
+      {tab === 'activity' && <Activity activity={data.activity} people={candidates} />}
     </>
   );
 }

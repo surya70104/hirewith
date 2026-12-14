@@ -27,12 +27,17 @@ Set `TEST_DATABASE_URL` to run them against PostgreSQL.
 - [x] Accounts, sign-in, change password
 - [x] Roles: list, create, edit, close, delete, plan limits
 - [x] Apply page, candidate page (status, resume, knowledge questions, withdraw), resumes, scoring, applicant list
-- [x] Candidate actions, pipeline, journey, messages (recorded, not sent), Q&A, assignment, candidate conversation
-- [ ] Compare, resume review workspace, bulk "invite to conversation", job description check (with stage 5)
+- [x] Candidate actions, pipeline, journey, messages, Q&A, assignment, candidate conversation
+- [x] Bulk "invite to conversation" and job description check
+- [ ] Compare candidates, resume review workspace, role-page summary cards, new and waiting badges, role templates
 - [x] Upload and templates, office map, post and share, job description check, LinkedIn posting
-- [ ] Calendar, interviews, email and WhatsApp settings
+- [x] Interviews, calendar and feed; email (Zoho Mail, Resend) and WhatsApp sending; hiring-desk alerts
+- [x] Sourcing (searches, agent, approval queue), import, LinkedIn connection tracker, API key
 - [ ] Admin page, pricing, request access
 
-Different from the current app on purpose: the Google Jobs markup carries no salary (ADR-0008). Confirmation and alert messages come with stage 3.
+Different from the current app on purpose: the Google Jobs markup carries no salary (ADR-0008). A feed source for the sourcing agent must be a public https address.
+
+Messages are sent only once a sender is connected under Messaging settings; until then they wait in the outbox.
+Keys saved there are stored unencrypted in the database: protect the database, and encrypt them before going live.
 
 LinkedIn: set `HIRING_LI_CLIENT_ID` and `HIRING_LI_CLIENT_SECRET` in `.env`, and add `<address>/api/linkedin/auth/callback` to the LinkedIn app.

@@ -146,4 +146,52 @@ class LinkedInAccount(Base):
     expires_ms: Mapped[int] = mapped_column(BigInteger)
 
 
+class CompanySettings(Base):
+    """Mail and WhatsApp keys, LinkedIn limits, the calendar feed secret."""
+
+    __tablename__ = "company_settings"
+    company_id: Mapped[str] = mapped_column(ForeignKey("companies.id", ondelete="CASCADE"), primary_key=True)
+    data: Mapped[dict] = mapped_column(JSON)
+
+class ApiKey(Base):
+    """A company's key for a browser agent. Only the hash is stored."""
+
+    __tablename__ = "api_keys"
+    company_id: Mapped[str] = mapped_column(ForeignKey("companies.id", ondelete="CASCADE"), primary_key=True)
+    key_hash: Mapped[str] = mapped_column(String(64), unique=True)
+
+class Task(Base):
+    """Work on the hiring team's calendar."""
+
+    __tablename__ = "tasks"
+    id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    company_id: Mapped[str] = mapped_column(String(40), index=True)
+    ts: Mapped[str] = mapped_column(String(30))
+    data: Mapped[dict] = mapped_column(JSON)
+
+class RoleSourcing(Base):
+    """A role's search sources and agent targets."""
+
+    __tablename__ = "role_sourcing"
+    role_id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    data: Mapped[dict] = mapped_column(JSON)
+
+class Run(Base):
+    """One run of the sourcing agent."""
+
+    __tablename__ = "runs"
+    id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    company_id: Mapped[str] = mapped_column(String(40), index=True)
+    role_id: Mapped[str] = mapped_column(String(40), index=True)
+    ts: Mapped[str] = mapped_column(String(30))
+    data: Mapped[dict] = mapped_column(JSON)
+
+class Alert(Base):
+    """What the hiring desk was told."""
+
+    __tablename__ = "alerts"
+    id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    ts: Mapped[str] = mapped_column(String(30))
+    data: Mapped[dict] = mapped_column(JSON)
+
 Base.metadata.create_all(engine)
