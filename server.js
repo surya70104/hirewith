@@ -1242,25 +1242,39 @@ const SOURCES = ['linkedin', 'naukri', 'indeed', 'iimjobs', 'instahyre', 'cutsho
 const sourceLinks = (r) => Object.fromEntries(SOURCES.map((src) => [src, `${BASE}/apply/${r.slug}?src=${src}`]));
 function shareKit(r, co) {
   const url = `${BASE}/apply/${r.slug}`, f = r.form, loc = splitList(f.locations)[0] || '';
-  // The post: vacancies, requirements, then the apply link. Never salary or the office address (ADR-0008, ADR-0015);
-  // a role with a public (hidden) employer name also leaves the skills out.
+  // The post: every detail an applicant may see, ending with the apply link. Never salary, the office address, the
+  // hiring manager or the scoring rules (ADR-0008, ADR-0015). A hidden employer also leaves the skills out.
   const must = splitList(f.mustHave), nice = splitList(f.niceToHave), tag = (s) => '#' + String(s).replace(/[^A-Za-z0-9]/g, '');
   const years = +f.maxYears ? `${+f.minYears || 0} to ${+f.maxYears} years` : +f.minYears ? `${+f.minYears}+ years` : '';
-  const text = [
+  const list = (head, items) => (items.length ? `\n${head}:\n` + items.map((i) => '• ' + i).join('\n') : '');
+  // the description without its closing "What you need" list (the skills follow) and without any pay sentence
+  const about = String(f.description || '').split(/\n+what you need:/i)[0].split('\n')
+    .map((l) => l.split(/(?<=[.!?])\s+/).filter((s) => !PAY_RX.test(s)).join(' ')).join('\n').trim();
+  const head = [
     `We're hiring: ${r.title}${loc ? ' (' + loc + ')' : ''}`,
     /immediate/i.test(f.description) ? 'Immediate joiners (0-day notice) only.' : '',
     '',
+    `Company: ${pubName(r, co)}`,
+    `Role: ${r.title}`,
     +f.headcount ? `Vacancies: ${+f.headcount}` : '',
+    years ? `Experience: ${years}` : '',
     loc ? `Location: ${splitList(f.locations).join(', ')}` : '',
     f.workMode ? `Work mode: ${f.workMode}` : '',
-    years ? `Experience: ${years}` : '',
-    !f.publicName && must.length ? '\nRequirements:\n' + must.map((m) => '• ' + m).join('\n') : '',
-    !f.publicName && nice.length ? '\nGood to have:\n' + nice.map((m) => '• ' + m).join('\n') : '',
+  ];
+  const tail = [
+    f.publicName ? '' : list('Must-have skills', must),
+    f.publicName ? '' : list('Good to have', nice),
+    list('Required', hardReqs(f).map((alts) => alts.join(' or '))),
     '',
     [...new Set(['#Hiring', loc && tag(loc), tag(r.title.replace(/\(.*?\)/g, ''))].filter((t) => t && t.length > 1))].join(' '),
     '',
     `Apply in 2 minutes: ${url}`,
-  ].join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  ];
+  const join = (lines) => lines.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  // LinkedIn stops at 3000 characters, so a long description is the part that gets shortened
+  const room = 2850 - join([...head, ...tail]).length;
+  const cut = about.length <= room ? about : about.slice(0, Math.max(0, room)).replace(/\s+\S*$/, '') + '…';
+  const text = join([...head, '', room > 100 ? cut : '', ...tail]);
   return {
     text, url, whatsapp: `https://wa.me/?text=${encodeURIComponent(text)}`, check: jdCheck(r), links: sourceLinks(r),
     channels: [

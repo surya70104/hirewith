@@ -22,12 +22,14 @@ before(async () => {
 });
 after(() => { proc.kill(); fs.rmSync(dir, { recursive: true, force: true }); });
 
-test('share text leaves pay out and a posting is logged', async () => {
+test('share text carries the public details, no private ones, and a posting is logged', async () => {
   const ck = (await call('POST', '/api/register', { name: 'Co', email: 'a@co.test', password: 'password1', invite: 'inv' })).ck;
-  const role = (await call('POST', '/api/roles', { title: 'Analyst', form: { salary: '9 LPA', locations: 'Pune', mustHave: 'SQL, Excel', headcount: '3', minYears: '2', maxYears: '4', officeLocation: '12 Secret Road' } }, ck)).j;
+  const role = (await call('POST', '/api/roles', { title: 'Analyst', form: { salary: '9 LPA', locations: 'Pune', mustHave: 'SQL, Excel', headcount: '3', minYears: '2', maxYears: '4', officeLocation: '12 Secret Road', description: 'Role Overview:\nYou will build reports. Pay is 9 LPA.\n\nWhat you need:\n- SQL', hardRequirements: 'CFA | FRM', hiringManager: 'Hidden Person', excludeTerms: 'freelancer' } }, ck)).j;
   const kit = (await call('POST', `/api/roles/${role.id}/sharekit`, {}, ck)).j;
   assert.doesNotMatch(kit.text, /LPA/);
-  assert.match(kit.text, /Vacancies: 3\n[\s\S]*Experience: 2 to 4 years\n[\s\S]*Requirements:\n• SQL\n• Excel/);
+  assert.match(kit.text, /Company: Co\nRole: Analyst\nVacancies: 3\nExperience: 2 to 4 years\nLocation: Pune/);
+  assert.match(kit.text, /You will build reports\.[\s\S]*Must-have skills:\n• SQL\n• Excel[\s\S]*Required:\n• CFA or FRM/);
+  assert.doesNotMatch(kit.text, /What you need|Hidden Person|freelancer/);
   assert.ok(kit.text.endsWith(kit.url)); // the apply link comes last
   assert.doesNotMatch(kit.text, /Secret Road/);
   await call('POST', `/api/roles/${role.id}/activity`, { kind: 'post', portal: 'Indeed', title: 'Posted on Indeed', url: 'https://example.test/p' }, ck);
