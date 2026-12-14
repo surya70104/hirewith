@@ -1,4 +1,5 @@
 """The API (stage 1: accounts and roles). Paths and replies match server.js."""
+import mimetypes
 import os
 import re
 import secrets
@@ -10,26 +11,18 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from sqlalchemy import delete, func, select
 
-from .core import (DEFAULT_INTRO, DEFAULT_JOURNEY, FORM_KEYS, PLANS, Throttle, check_password, hash_password, new_id,
-                   now, now_ms, slugify, suggest_intro_details, token_hash)
-from .db import BACKEND, Candidate, Company, Invite, LoginSession, Role, Session
+from . import candidates
+from .core import (DEFAULT_INTRO, DEFAULT_JOURNEY, FORM_KEYS, PLANS, check_password, hash_password, new_id, now, now_ms,
+                   slugify, suggest_intro_details, token_hash)
+from .db import BACKEND, Candidate, Company, Invite, LoginSession, Role
+from .deps import (ApiError, BASE_URL, COOKIE, LOCAL, MAX_AGE, client, database, plan_of, signed_in, throttle)
 
-COOKIE = "wh_sess"
-MAX_AGE = 14 * 86400
-BASE_URL = os.environ.get("HIRING_BASE_URL", "http://localhost:8000")
 INVITE = os.environ.get("HIRING_INVITE") or secrets.token_hex(5)
 if not os.environ.get("HIRING_INVITE"):
     print(f"Invite code for this run: {INVITE}")
 
 # /docs lists and tries every API call. Only on a developer's own computer, never on a public address.
-LOCAL = re.match(r"https?://(localhost|127\.0\.0\.1)(:|/|$)", BASE_URL) is not None
 app = FastAPI(title="Hirewith", docs_url="/docs" if LOCAL else None, redoc_url=None, openapi_url="/openapi.json" if LOCAL else None)
-throttle = Throttle()
-
-
-class ApiError(Exception):
-    def __init__(self, status: int, message: str, **extra):
-        self.status, self.body = status, {"error": message, **extra}
 
 
 @app.exception_handler(ApiError)
@@ -61,25 +54,8 @@ async def security_headers(request: Request, call_next):
     return response
 
 
-def database():
-    with Session() as db:
-        yield db
-
-
-def signed_in(request: Request, db=Depends(database)) -> Company:
-    token = request.cookies.get(COOKIE)
-    row = db.get(LoginSession, token_hash(token)) if token else None
-    if not row or now_ms() - row.created_ms > MAX_AGE * 1000:
-        raise ApiError(401, "sign in required")
-    return db.get(Company, row.company_id)
-
-
 def public_company(co: Company) -> dict:
     return {"id": co.id, "name": co.name, "email": co.email}
-
-
-def plan_of(co: Company) -> dict:
-    return PLANS.get(co.plan) or PLANS["free"]
 
 
 def start_session(db, response: Response, co: Company) -> dict:
@@ -111,10 +87,6 @@ class RoleBody(BaseModel):
     title: str | None = None
     status: str | None = None
     form: dict | None = None
-
-
-def client(request: Request) -> str:
-    return request.client.host if request.client else ""
 
 
 @app.post("/api/register", tags=["Accounts"])
@@ -246,7 +218,10 @@ def create_role(body: RoleBody, co: Company = Depends(signed_in), db=Depends(dat
 
 @app.get("/api/roles/{role_id}", tags=["Roles"])
 def get_role(role_id: str, co: Company = Depends(signed_in), db=Depends(database)):
-    return {"role": role_json(own_role(db, co, role_id))}
+    role = own_role(db, co, role_id)
+    people = [candidates.for_company(c, role) for c in db.scalars(select(Candidate).where(Candidate.role_id == role.id))]
+    return {"role": role_json(role), "candidates": sorted(people, key=lambda c: c.get("score", 0), reverse=True),
+            "applyUrl": f"{BASE_URL}/apply/{role.slug}"}
 
 
 @app.put("/api/roles/{role_id}", tags=["Roles"])
@@ -262,6 +237,8 @@ def update_role(role_id: str, body: RoleBody, co: Company = Depends(signed_in), 
         if status == "open" and role.status != "open":
             check_room(db, co)
         role.status = status
+    for row in db.scalars(select(Candidate).where(Candidate.role_id == role.id)):
+        candidates.rescore(role, row)  # changing the requirements rescores everyone
     db.commit()
     return role_json(role)
 
@@ -269,11 +246,16 @@ def update_role(role_id: str, body: RoleBody, co: Company = Depends(signed_in), 
 @app.delete("/api/roles/{role_id}", tags=["Roles"])
 def delete_role(role_id: str, co: Company = Depends(signed_in), db=Depends(database)):
     role = own_role(db, co, role_id)
-    db.execute(delete(Candidate).where(Candidate.role_id == role.id))
+    candidates.remove_candidates(db, Candidate.role_id == role.id)
     db.delete(role)
     db.commit()
     return {"ok": True}
 
+
+app.include_router(candidates.router)
+# Windows may not know these; browsers refuse module scripts served as plain text
+mimetypes.add_type("text/javascript", ".js")
+mimetypes.add_type("text/javascript", ".mjs")
 
 # the built React app, once `npm run build` has been run
 DIST = BACKEND.parent / "frontend" / "dist"

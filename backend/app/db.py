@@ -2,7 +2,7 @@
 import os
 from pathlib import Path
 
-from sqlalchemy import JSON, BigInteger, ForeignKey, String, create_engine
+from sqlalchemy import JSON, BigInteger, ForeignKey, LargeBinary, String, create_engine
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
 
 BACKEND = Path(__file__).resolve().parent.parent
@@ -76,13 +76,22 @@ class Role(Base):
 
 
 class Candidate(Base):
-    """Kept as one document for now; the screens that use it are a later stage."""
+    """One document per applicant, with the same fields server.js uses."""
 
     __tablename__ = "candidates"
     id: Mapped[str] = mapped_column(String(40), primary_key=True)
     company_id: Mapped[str] = mapped_column(ForeignKey("companies.id", ondelete="CASCADE"), index=True)
     role_id: Mapped[str] = mapped_column(ForeignKey("roles.id", ondelete="CASCADE"), index=True)
     data: Mapped[dict] = mapped_column(JSON)
+
+
+class Resume(Base):
+    __tablename__ = "resumes"
+    candidate_id: Mapped[str] = mapped_column(ForeignKey("candidates.id", ondelete="CASCADE"), primary_key=True)
+    name: Mapped[str] = mapped_column(String(100))
+    kind: Mapped[str] = mapped_column(String(5))
+    at: Mapped[str] = mapped_column(String(30))
+    data: Mapped[bytes] = mapped_column(LargeBinary)
 
 
 Base.metadata.create_all(engine)

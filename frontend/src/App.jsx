@@ -2,11 +2,22 @@ import { useCallback, useEffect, useState } from 'react';
 import { api } from './api.js';
 import Shell from './Shell.jsx';
 import Account from './pages/Account.jsx';
+import Apply from './pages/Apply.jsx';
+import CandidatePage from './pages/CandidatePage.jsx';
+import RolePage from './pages/RolePage.jsx';
 import Auth from './pages/Auth.jsx';
 import RoleForm from './pages/RoleForm.jsx';
 import Roles from './pages/Roles.jsx';
 
+// Two addresses are for applicants and need no sign-in: /apply/<role> and /c/<their token>.
 export default function App() {
+  const [, kind, key] = window.location.pathname.split('/');
+  if (kind === 'apply' && key) return <Apply slug={key} />;
+  if (kind === 'c' && key) return <CandidatePage token={key} />;
+  return <Workspace />;
+}
+
+function Workspace() {
   const [me, setMe] = useState(undefined); // undefined while loading, null when signed out
   const [view, setView] = useState({ name: 'roles' });
 
@@ -26,7 +37,8 @@ export default function App() {
       <Shell me={me} view={view.name} go={go} signOut={signOut} />
       <main className="wrap">
         {view.name === 'roles' && <Roles go={go} />}
-        {view.name === 'role' && <RoleForm key={view.id || 'new'} id={view.id} go={go} changed={refresh} />}
+        {view.name === 'role' && !view.id && <RoleForm go={go} changed={refresh} />}
+        {view.name === 'role' && view.id && <RolePage key={view.id} id={view.id} go={go} changed={refresh} />}
         {view.name === 'account' && <Account me={me} />}
       </main>
     </>

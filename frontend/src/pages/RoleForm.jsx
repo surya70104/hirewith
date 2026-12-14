@@ -4,7 +4,7 @@ import { PageHeader } from '../ui.jsx';
 import { SECTIONS } from './fields.js';
 
 // New role when there is no id, otherwise the role's requirements.
-export default function RoleForm({ id, go, changed }) {
+export default function RoleForm({ id, go, changed, embedded = false }) {
   const [values, setValues] = useState(id ? null : {});
   const [status, setStatus] = useState('open');
   const [title, setTitle] = useState('');
@@ -32,7 +32,7 @@ export default function RoleForm({ id, go, changed }) {
   if (!values) return <p className="err">{error}</p>;
   return (
     <>
-      <PageHeader crumbs={<><span>Roles</span><span>/</span><b>{id ? title : 'New role'}</b></>} title={id ? title : 'New role: hiring manager form'} />
+      {!embedded && <PageHeader crumbs={<><span>Roles</span><span>/</span><b>{id ? title : 'New role'}</b></>} title={id ? title : 'New role: hiring manager form'} />}
       {SECTIONS.map(([heading, hint, fields]) => (
         <section key={heading} className="card sect">
           <h2>{heading}</h2>

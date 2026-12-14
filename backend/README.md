@@ -26,8 +26,10 @@ Set `TEST_DATABASE_URL` to run them against PostgreSQL.
 ## Ported so far
 - [x] Accounts, sign-in, change password
 - [x] Roles: list, create, edit, close, delete, plan limits
-- [ ] Apply page, candidate page, resumes, scoring
+- [x] Apply page, candidate page (status, resume, knowledge questions, withdraw), resumes, scoring, applicant list
 - [ ] Candidates, pipeline, journey, messages, Q&A
 - [ ] Upload and templates, map, post and share, LinkedIn
 - [ ] Calendar, interviews, email and WhatsApp settings
 - [ ] Admin page, pricing, request access
+
+Different from the current app on purpose: the Google Jobs markup carries no salary (ADR-0008). Confirmation and alert messages come with stage 3.
