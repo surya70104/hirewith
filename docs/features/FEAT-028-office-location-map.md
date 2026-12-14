@@ -11,8 +11,8 @@ A hiring manager can only type a city name. The exact office a role sits in is n
 On the role form, "Choose on map" records the office address and coordinates, from the device's live location or by placing the pin.
 
 ## Scope
-- In: New role form and Requirements tab; live location; drag or click to place the pin; address lookup; city filled into Locations when it is empty.
-- Out: showing the address to applicants, searching by address, distance-based scoring.
+- In: New role form and Requirements tab; live location; search by place name; paste Google Maps coordinates or a full link; drag or click to place the pin; short address lookup; city filled into Locations when it is empty.
+- Out: showing the address to applicants, search-as-you-type, Google Maps inside the app (needs an API key), distance-based scoring.
 
 ## Design
 - One role form field, `officeLocation`: `address (lat, lng)`. It can also be typed or uploaded.
