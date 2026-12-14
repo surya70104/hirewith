@@ -124,4 +124,26 @@ class Hire(Base):
     ts: Mapped[str] = mapped_column(String(30))
 
 
+class Activity(Base):
+    """What was done for a role: posts, searches, notes."""
+
+    __tablename__ = "activity"
+    id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    company_id: Mapped[str] = mapped_column(String(40), index=True)
+    role_id: Mapped[str] = mapped_column(String(40), index=True)
+    ts: Mapped[str] = mapped_column(String(30))
+    data: Mapped[dict] = mapped_column(JSON)
+
+
+class LinkedInAccount(Base):
+    """A company's permission to publish on a recruiter's profile. The token never leaves the server."""
+
+    __tablename__ = "linkedin_accounts"
+    company_id: Mapped[str] = mapped_column(ForeignKey("companies.id", ondelete="CASCADE"), primary_key=True)
+    token: Mapped[str] = mapped_column(String(2000))
+    sub: Mapped[str] = mapped_column(String(200))
+    name: Mapped[str] = mapped_column(String(120))
+    expires_ms: Mapped[int] = mapped_column(BigInteger)
+
+
 Base.metadata.create_all(engine)

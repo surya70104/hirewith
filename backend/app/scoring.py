@@ -64,8 +64,12 @@ def hard_requirements(form: dict) -> list[list[str]]:
     return [row for row in rows if row]
 
 
+def rubric_lines(form: dict) -> list[str]:
+    return [line.strip() for line in lines_of(form.get("screeningRubric"))]
+
+
 def grade_knowledge(form: dict, candidate: dict) -> dict:
-    rubric = [line.strip() for line in lines_of(form.get("screeningRubric"))]
+    rubric = rubric_lines(form)
     answers = candidate.get("screening") if isinstance(candidate.get("screening"), list) else []
     graded = passed = 0
     for i, question in enumerate(knowledge_questions(form)):

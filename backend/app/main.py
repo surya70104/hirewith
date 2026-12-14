@@ -10,10 +10,10 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import delete, func, select
 
-from . import applicants, candidates
+from . import applicants, candidates, sharing
 from .core import (DEFAULT_INTRO, DEFAULT_JOURNEY, FORM_KEYS, PLANS, check_password, hash_password, new_id, now, now_ms,
                    slugify, suggest_intro_details, token_hash)
-from .db import BACKEND, Candidate, Company, Hire, Invite, LoginSession, Question, Role
+from .db import BACKEND, Activity, Candidate, Company, Hire, Invite, LoginSession, Question, Role
 from .models import Body
 from .deps import (ApiError, BASE_URL, COOKIE, LOCAL, MAX_AGE, client, database, plan_of, signed_in, throttle)
 
@@ -45,7 +45,9 @@ async def security_headers(request: Request, call_next):
     response.headers["Referrer-Policy"] = "same-origin"
     response.headers["Content-Security-Policy"] = (
         "default-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
-        "font-src 'self' https://fonts.gstatic.com; script-src 'self'; img-src 'self' data:")
+        "font-src 'self' https://fonts.gstatic.com; script-src 'self'; "
+        # the office map draws tiles and looks addresses up on OpenStreetMap (ADR-0015)
+        "img-src 'self' data: https://tile.openstreetmap.org; connect-src 'self' https://nominatim.openstreetmap.org")
     if LOCAL and request.url.path == "/docs":
         # the docs page loads its script and style from jsDelivr
         response.headers["Content-Security-Policy"] = (
@@ -225,7 +227,7 @@ def get_role(role_id: str, co: Company = Depends(signed_in), db=Depends(database
     role = own_role(db, co, role_id)
     people = [candidates.for_company(c, role, co) for c in db.scalars(select(Candidate).where(Candidate.role_id == role.id))]
     return {"role": role_json(role), "candidates": sorted(people, key=lambda c: c.get("score", 0), reverse=True),
-            "applyUrl": f"{BASE_URL}/apply/{role.slug}"}
+            "applyUrl": f"{BASE_URL}/apply/{role.slug}", "activity": sharing.activity_of(db, role)}
 
 
 def set_journey(db, role: Role, sent: list) -> None:
@@ -279,6 +281,7 @@ def delete_role(role_id: str, co: Company = Depends(signed_in), db=Depends(datab
     role = own_role(db, co, role_id)
     candidates.remove_candidates(db, Candidate.role_id == role.id)
     db.execute(delete(Question).where(Question.role_id == role.id))
+    db.execute(delete(Activity).where(Activity.role_id == role.id))
     db.delete(role)
     db.commit()
     return {"ok": True}
@@ -286,9 +289,12 @@ def delete_role(role_id: str, co: Company = Depends(signed_in), db=Depends(datab
 
 app.include_router(candidates.router)
 app.include_router(applicants.router)
+app.include_router(sharing.router)
 # Windows may not know these; browsers refuse module scripts served as plain text
 mimetypes.add_type("text/javascript", ".js")
 mimetypes.add_type("text/javascript", ".mjs")
+mimetypes.add_type("application/vnd.openxmlformats-officedocument.wordprocessingml.document", ".docx")
+mimetypes.add_type("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", ".xlsx")
 
 # the built React app, once `npm run build` has been run
 DIST = BACKEND.parent / "frontend" / "dist"

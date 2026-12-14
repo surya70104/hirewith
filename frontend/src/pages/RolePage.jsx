@@ -6,6 +6,7 @@ import Journey from './role/Journey.jsx';
 import Messages from './role/Messages.jsx';
 import Pipeline from './role/Pipeline.jsx';
 import Questions from './role/Questions.jsx';
+import Share from './role/Share.jsx';
 import RoleForm from './RoleForm.jsx';
 
 export default function RolePage({ id, go, changed }) {
@@ -23,7 +24,7 @@ export default function RolePage({ id, go, changed }) {
   // after any change: the list, and the counts in the sidebar
   const reload = async () => { await load(); await changed(); };
   const show = (candidate) => { setOpen(candidate); setTab('candidates'); };
-  const TABS = [['candidates', `Candidates (${candidates.length})`], ['pipeline', 'Pipeline'], ['questions', 'Q&A'],
+  const TABS = [['candidates', `Candidates (${candidates.length})`], ['pipeline', 'Pipeline'], ['questions', 'Q&A'], ['share', 'Post & Share'],
     ['requirements', 'Requirements'], ['journey', 'Journey'], ['messages', 'Messages']];
   return (
     <>
@@ -42,6 +43,7 @@ export default function RolePage({ id, go, changed }) {
       {tab === 'candidates' && <Candidates people={candidates} journey={role.journey} reload={reload} open={open} setOpen={setOpen} />}
       {tab === 'pipeline' && <Pipeline people={candidates} journey={role.journey} reload={reload} show={show} />}
       {tab === 'questions' && <Questions roleId={id} />}
+      {tab === 'share' && <Share role={role} people={candidates} activity={data.activity} applyUrl={applyUrl} reload={reload} />}
       {tab === 'requirements' && <RoleForm id={id} go={go} changed={changed} embedded />}
       {tab === 'journey' && <Journey role={role} reload={reload} />}
       {tab === 'messages' && <Messages people={candidates} />}

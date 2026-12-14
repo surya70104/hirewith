@@ -28,3 +28,6 @@
 .board{overflow-x:auto}
 .public-main .qa{border-left:3px solid var(--blue-100);padding:8px 14px;margin:10px 0;background:var(--canvas);border-radius:0 8px 8px 0}
 .panel .row>button{white-space:nowrap;flex:0 0 auto}
+.sect .row h2{margin:0}
+label.btn{display:inline-block;cursor:pointer;margin:0}
+.pf-actions{align-items:center}

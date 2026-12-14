@@ -18,6 +18,13 @@ export default function App() {
 }
 
 function Workspace() {
+  // coming back from LinkedIn's permission page
+  useEffect(() => {
+    const result = new URLSearchParams(window.location.search).get('linkedin');
+    if (!result) return;
+    window.history.replaceState(null, '', window.location.pathname);
+    window.alert(result === 'connected' ? 'LinkedIn is connected. Open a role, go to Post & Share and click Post.' : 'LinkedIn was not connected. Please try again.');
+  }, []);
   const [me, setMe] = useState(undefined); // undefined while loading, null when signed out
   const [view, setView] = useState({ name: 'roles' });
 
