@@ -138,7 +138,7 @@ test('a filled template fills every field, typed beside the label or in the next
     onBehalfOf: 'Partner Firm', publicName: 'A finance company', preferredCompanies: 'Acme, Globex', excludeTerms: 'freelancer',
     hardRequirements: 'B.Com | M.Com', knowledgeMin: '60', scoreWeights: 'must 25, knowledge 30', screeningQuestion: 'What is GST?',
     screeningRubric: 'tax; goods', assignmentQuestions: 'Reconcile the sheet', assignmentKeywords: 'ledger, bank',
-    assignmentDueDays: '3', introDetails: 'Your notice period', introTemplate: 'Hi {{firstName}},',
+    assignmentDueDays: '3', officeLocation: '12 Main Road, Hyderabad', introDetails: 'Your notice period', introTemplate: 'Hi {{firstName}},',
   };
   const typed = (await call('/api/roles/from-jd', { text: TEMPLATE.map((f) => `${f.label}:- ${value[f.key]}`).join('\n') })).j;
   const csv = TEMPLATE.map((f) => `"${f.label}","${value[f.key]}"`).join('\n');

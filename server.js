@@ -251,6 +251,7 @@ const JD_LABELS = Object.fromEntries(Object.entries({
   assignmentQuestions: 'assignment|assignment questions|take home task|take home assignment|task',
   assignmentKeywords: 'assignment auto check keywords|assignment keywords',
   assignmentDueDays: 'assignment due|assignment due days|assignment due in days|due in days',
+  officeLocation: 'office location|office address',
   introDetails: 'intro message details',
   introTemplate: 'intro message template',
   skip: 'position details|interview process|selection process|hiring process|application process|equal opportunity|equal opportunity statement|about us|about the company|about company|company overview|who we are|how to apply|contact|contact us|disclaimer',
@@ -348,7 +349,7 @@ function roleFromText(text) {
   for (const f of ['screeningRubric', 'assignmentQuestions', 'introDetails']) form[f] = (sec[f] || []).filter(Boolean).join('\n');
   form.introTemplate = (sec.introTemplate || []).join('\n').trim();
   form.screeningQuestion = (sec.screeningQuestion || []).filter(Boolean).slice(0, 10).join('\n');
-  for (const f of ['hiringManager', 'onBehalfOf', 'publicName', 'scoreWeights']) form[f] = first(f);
+  for (const f of ['hiringManager', 'onBehalfOf', 'publicName', 'scoreWeights', 'officeLocation']) form[f] = first(f);
   for (const f of ['headcount', 'assignmentDueDays', 'knowledgeMin', 'maxYears']) form[f] = (first(f).match(/\d+/) || [''])[0];
   if (!form.headcount) form.headcount = (String(text).match(/\b(\d{1,3})\s+(?:openings?|vacanc(?:y|ies)|positions?)\b/i) || [])[1] || '';
 
@@ -1072,7 +1073,7 @@ async function runAgent(company, role, runId) {
 
 // ---------- http helpers ----------
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.ttf': 'font/ttf', '.pfb': 'application/octet-stream', '.txt': 'text/plain; charset=utf-8', '.pdf': 'application/pdf', '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' };
-const SEC = { 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'same-origin', 'Content-Security-Policy': "default-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; script-src 'self' 'unsafe-inline'; img-src 'self' data:" };
+const SEC = { 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'same-origin', 'Content-Security-Policy': "default-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; script-src 'self' 'unsafe-inline'; img-src 'self' data: https://tile.openstreetmap.org; connect-src 'self' https://nominatim.openstreetmap.org" };
 function send(res, code, obj, headers = {}) {
   res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...SEC, ...headers });
   res.end(JSON.stringify(obj));
@@ -1218,7 +1219,7 @@ function jobLd(r) {
 // ---------- role templates and the pre-publish job description check ----------
 // Every role uses the same form. A template is a saved copy of a good role's form, so new roles start from a proven
 // job description, must-haves, knowledge questions and answer rubric instead of a blank page.
-const FORM_KEYS = ['description', 'mustHave', 'niceToHave', 'minYears', 'locations', 'workMode', 'salary', 'headcount', 'assignmentQuestions', 'assignmentKeywords', 'assignmentDueDays', 'hiringManager', 'onBehalfOf', 'preferredCompanies', 'excludeTerms', 'hardRequirements', 'knowledgeMin', 'maxYears', 'screeningQuestion', 'screeningRubric', 'scoreWeights', 'publicName', 'introDetails', 'introTemplate'];
+const FORM_KEYS = ['description', 'mustHave', 'niceToHave', 'minYears', 'locations', 'workMode', 'salary', 'headcount', 'assignmentQuestions', 'assignmentKeywords', 'assignmentDueDays', 'hiringManager', 'onBehalfOf', 'preferredCompanies', 'excludeTerms', 'hardRequirements', 'knowledgeMin', 'maxYears', 'screeningQuestion', 'screeningRubric', 'scoreWeights', 'publicName', 'introDetails', 'introTemplate', 'officeLocation'];
 // The standard every job description is held to before it is promoted on job portals.
 function jdCheck(r) {
   const f = r.form || {}, d = String(f.description || '');

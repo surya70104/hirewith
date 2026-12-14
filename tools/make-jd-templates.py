@@ -31,6 +31,7 @@ FIELDS = [
     ("Hiring manager", "hiringManager"),
     ("Partner company", "onBehalfOf"),
     ("Public employer name", "publicName"),
+    ("Office location", "officeLocation"),
     ("Preferred current or past employers", "preferredCompanies"),
     ("Deal-breakers (comma separated)", "excludeTerms"),
     ("Hard requirements (one per line)", "hardRequirements"),
