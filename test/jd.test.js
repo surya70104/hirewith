@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
-const PORT = 9400 + Math.floor(Math.random() * 50);
+const PORT = 9600 + Math.floor(Math.random() * 50);
 const B = `http://127.0.0.1:${PORT}`;
 let proc, dir, ck;
 async function call(u, b, cookie = ck) {
@@ -79,6 +79,24 @@ test('pasted text fills the form and leaves pay out', async () => {
 test('certificates marked mandatory become hard requirements', async () => {
   const { j } = await call('/api/roles/from-jd', { text: 'Equity Dealer\nNISM Series VIII or NISM Series I is mandatory for this job.' });
   assert.equal(j.form.hardRequirements, 'NISM Series VIII | NISM Series I');
+});
+
+test('short "label:- value" lines and plain sentences are understood', async () => {
+  const short = (await call('/api/roles/from-jd', { text: 'role:- developer\nexp min:- 2years\nskills:-python,java' })).j;
+  assert.equal(short.title, 'developer');
+  assert.equal(short.form.minYears, '2');
+  assert.equal(short.form.mustHave, 'python, java');
+
+  const said = (await call('/api/roles/from-jd', { text: 'developer and need to be atleast 2 yeaars of experience and must have skills such as python,java . Docker is a plus. Salary is 6 LPA.' })).j;
+  assert.equal(said.title, 'Developer');
+  assert.equal(said.form.minYears, '2');
+  assert.equal(said.form.mustHave, 'python, java');
+  assert.equal(said.form.niceToHave, 'Docker');
+  assert.match(said.form.description, /Docker is a plus/);
+  assert.doesNotMatch(said.form.description, /LPA/);
+
+  const hi = (await call('/api/roles/from-jd', { text: 'Hi team,\nWe are hiring a Content Writer. Required skills are SEO and editing.\nThanks' })).j;
+  assert.equal(hi.title, 'Content Writer');
 });
 
 test('Word, Excel and CSV files are read', async () => {
