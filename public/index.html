@@ -84,7 +84,7 @@ function formSections(values,title){
 async function jdPayload(f){
   if(f.size>5*1024*1024)throw new Error('The file must be smaller than 5 MB');
   if(/\.pdf$/i.test(f.name)){let text='';try{const pdfjs=await import('/vendor/pdfjs/pdf.min.mjs');pdfjs.GlobalWorkerOptions.workerSrc='/vendor/pdfjs/pdf.worker.min.mjs';const doc=await pdfjs.getDocument({data:await f.arrayBuffer()}).promise;
-    for(let i=1;i<=Math.min(doc.numPages,10);i++){let y=null;for(const x of (await (await doc.getPage(i)).getTextContent()).items){if(y!==null&&Math.abs(x.transform[5]-y)>2)text+='\n';text+=x.str;y=x.transform[5]}text+='\n'}}catch{throw new Error('Could not read this PDF')}
+    for(let i=1;i<=Math.min(doc.numPages,10);i++){let y=null,end=0;for(const x of (await (await doc.getPage(i)).getTextContent()).items){if(!x.str.trim()){text+=x.width>8?'\t':x.str;continue}if(y!==null&&Math.abs(x.transform[5]-y)>2)text+='\n';else if(y!==null&&x.transform[4]-end>8)text+='\t';text+=x.str;y=x.transform[5];end=x.transform[4]+x.width}text+='\n'}}catch{throw new Error('Could not read this PDF')}
     return {text}}
   const data=await new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=()=>no(new Error('Could not read the file'));r.readAsDataURL(f)});
   return {name:f.name,data};

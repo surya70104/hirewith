@@ -158,7 +158,7 @@ function zipEntry(buf, wanted) {
 function docxText(buf) {
   const xml = zipEntry(buf, 'word/document.xml');
   if (xml === null) throw new Error('no word/document.xml');
-  return xml.replace(/<w:tab\/>/g, '\t').replace(/<w:br[^>]*\/>|<\/w:p>/g, '\n').replace(/<[^>]+>/g, '')
+  return xml.replace(/<w:p[ >](?:(?!<\/w:p>)[\s\S])*?(?:<w:numPr>|<w:pStyle w:val="List)(?:(?!<\/w:p>)[\s\S])*?<w:t[ >]/g, (m) => m.replace(/<w:t([ >])(?![\s\S]*<w:t[ >])/, '<w:t>• </w:t><w:t$1')).replace(/<w:tab\/>/g, '\t').replace(/<w:br[^>]*\/>|<\/w:p>/g, '\n').replace(/<[^>]+>/g, '')
     .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&')
     .replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim().slice(0, 60000);
 }
@@ -229,16 +229,16 @@ function jdFileText(file) {
 // Headings and labels people use, mapped to form fields. "skip" sections are not copied anywhere.
 const JD_LABELS = Object.fromEntries(Object.entries({
   title: 'job title|job|title|position|position title|role|role title|designation|job role|job position',
-  description: 'job description|description|role description|about the role|about this role|role overview|overview|job summary|summary|responsibilities|key responsibilities|your responsibilities|roles and responsibilities|roles responsibilities|what you will do|what you ll do|duties|who should apply|benefits|perks|what we offer',
-  mustHave: 'skill set|skillset|skills needed|skill required|must have|must haves|must have skills|required skills|skills required|key skills|skills|technical skills|requirements|job requirements|what you need|what you must have|what we are looking for|what we re looking for|qualifications|required qualifications|mandatory skills',
-  niceToHave: 'nice to have|nice to have skills|good to have|good to have skills|preferred skills|preferred qualifications|preferred|bonus|plus points',
+  description: 'position overview|job purpose|purpose of the role|the role|your role|compensation and benefits|benefits and perks|employee benefits|why join us|job description|description|role description|about the role|about this role|role overview|overview|job summary|summary|responsibilities|key responsibilities|your responsibilities|roles and responsibilities|roles responsibilities|what you will do|what you ll do|duties|who should apply|benefits|perks|what we offer',
+  mustHave: 'essential skills|essential requirements|required skills and qualifications|skills and qualifications|skills and experience|qualifications and skills|candidate requirements|skill set|skillset|skills needed|skill required|must have|must haves|must have skills|required skills|skills required|key skills|skills|technical skills|requirements|job requirements|what you need|what you must have|what we are looking for|what we re looking for|qualifications|required qualifications|mandatory skills',
+  niceToHave: 'desirable|desirable skills|nice to have|nice to have skills|good to have|good to have skills|preferred skills|preferred qualifications|preferred|bonus|plus points',
   minYears: 'exp|exp min|min exp|exp required|experience min|exp in years|experience|experience required|required experience|minimum experience|min experience|years of experience|work experience|total experience',
   maxYears: 'exp max|max exp|experience max|maximum experience|max experience|maximum years',
   locations: 'location|locations|job location|work location|city|place of work',
   workMode: 'mode|work mode|mode of work|work type|workplace type|work arrangement',
   salary: 'salary|salary range|ctc|budget|compensation|package|pay|stipend|remuneration|ctc range',
   headcount: 'openings|number of openings|no of openings|vacancies|number of vacancies|no of vacancies|headcount|positions|no of positions|number of positions',
-  hiringManager: 'hiring manager|reporting manager',
+  hiringManager: 'reporting to|hiring manager|reporting manager',
   onBehalfOf: 'partner company|on behalf of|hiring on behalf of',
   publicName: 'public employer name|public company name',
   preferredCompanies: 'preferred companies|preferred employers|target companies',
@@ -251,7 +251,7 @@ const JD_LABELS = Object.fromEntries(Object.entries({
   assignmentQuestions: 'assignment|assignment questions|take home task|take home assignment|task',
   assignmentKeywords: 'assignment keywords',
   assignmentDueDays: 'assignment due|assignment due days|assignment due in days|due in days',
-  skip: 'about us|about the company|about company|company overview|who we are|how to apply|contact|contact us|disclaimer',
+  skip: 'position details|interview process|selection process|hiring process|application process|equal opportunity|equal opportunity statement|about us|about the company|about company|company overview|who we are|how to apply|contact|contact us|disclaimer',
 }).flatMap(([field, names]) => names.split('|').map((n) => [n, field])));
 const jdLabel = (s) => {
   const k = String(s || '').toLowerCase().replace(/\([^)]*\)/g, ' ').replace(/^\s*\d+[.)]\s*/, '').replace(/[^a-z]+/g, ' ').trim();
@@ -266,7 +266,9 @@ const JD_LINES = ['hardRequirements', 'screeningQuestion', 'screeningRubric', 'a
 function jdSkills(lines) {
   const out = [];
   for (const line of lines) {
-    for (let s of line.split(/[,;•]|\band\b/i)) {
+    const parts = line.split(/[,;•]|\band\b/i);
+    if (parts[0].replace(/^\s*(?:strong |good )?(?:knowledge|experience|understanding|proficiency) (?:of|in|with) /i, '').trim().split(/\s+/).length > 4) continue;
+    for (let s of parts) {
       s = s.replace(/^\s*(?:(?:very |a )?(?:strong|good|solid|excellent|sound|basic|deep|proven|hands[- ]on)\s+)?(?:(?:knowledge|understanding|experience|command|grasp)\s+(?:of|in|with)\s+|(?:proficiency|proficient|expertise|skilled|familiarity|familiar)\s+(?:in|with|of)\s+)?/i, '')
         .replace(/\s+skills?\.?$/i, '').replace(/[.:]+$/, '').trim();
       if (s && s.length <= 40 && s.split(/\s+/).length <= 4 && !new RegExp(`\\b${YRS}\\b`, 'i').test(s) && !out.some((x) => x.toLowerCase() === s.toLowerCase())) out.push(s);
@@ -282,10 +284,20 @@ function jdProse(text) {
     const n = s.match(NICE_RX), m = !n && s.match(MUST_RX);
     if (n) nice.push(n[1] || n[2]); else if (m) must.push(m[1]);
   }
-  const named = text.match(/(?:\b[Ww]e (?:need|require)|\b[Ll]ooking for|\b[Hh]iring|\b[Oo]pening for)\s+(?:an?\s+)?([A-Za-z][A-Za-z/&+ -]{2,60}?)(?=\s+(?:and|to|who|with|for|in|at)\b|[.,!\n(]|$)/)
-    || text.match(/^\s*(?!(?:we|the|a|an|our|candidates?|you|they|this)\b)([A-Za-z][A-Za-z/&+ -]{2,40}?)\s+(?:and\s+)?(?:needs?|should|must|with|having|who)\b/i);
+  const said = text.replace(/^subject\s*:.*$/gim, ''), jobAfter = (lead) => said.match(new RegExp(lead + String.raw`\s+(?:an?\s+)?([A-Za-z][A-Za-z/&+ -]{2,60}?)(?=\s+(?:and|to|who|with|for|in|at)\b|[.,!\n(]|$)`));
+  const named = jobAfter(String.raw`\b(?:[Ww]e (?:need|require)|[Ll]ooking for|[Ww]e are hiring)`) || jobAfter(String.raw`\b(?:[Hh]iring|[Oo]pening for)`)
+    || said.match(/^\s*(?!(?:we|the|a|an|our|candidates?|you|they|this)\b)([A-Za-z][A-Za-z/&+ -]{2,40}?)\s+(?:and\s+)?(?:needs?|should|must|with|having|who)\b/i);
   const title = named ? named[1].trim().replace(/^./, (c) => c.toUpperCase()) : '';
   return { title, must, nice };
+}
+const COMPANY_RX = /\b(private limited|pvt\.?|ltd\.?|limited|llp|inc\.?|solutions|technologies|advisors|learning)\s*$/i;
+const SIGNOFF_RX = /^(thanks|thank you|regards|kind regards|best regards|warm regards|sincerely)\b/i;
+// The covering-letter parts of an unlabelled document do not belong in a public description.
+function jdBody(lines) {
+  const end = lines.findIndex((l) => SIGNOFF_RX.test(l));
+  return (end < 0 ? lines : lines.slice(0, end))
+    .filter((l) => !/^(dear\b|hi\b|hello\b|subject\s*:)/i.test(l) && !(l.length < 80 && COMPANY_RX.test(l)))
+    .map((l) => l.split(/(?<=[.!?])\s+/).filter((x) => !/do not (publish|share|disclose)|internal only/i.test(x)).join(' ')).filter(Boolean);
 }
 function roleFromText(text) {
   // a long line that stops mid-sentence was only wrapped (PDF text)
@@ -317,15 +329,15 @@ function roleFromText(text) {
   const form = {};
   const first = (f) => (sec[f] || []).find(Boolean) || '';
   const prose = jdProse(text);
-  const title = first('title') || lead.slice(0, 4).find((l) => l.length <= 80 && l.split(/\s+/).length <= 9 && !/[.:?!,]$/.test(l) && !/^(job description|jd|hiring|we are hiring|hi|hello|hey|dear|thanks|thank you|regards|best regards)\b/i.test(l) && !PAY_RX.test(l)) || prose.title;
+  const title = first('title') || lead.slice(0, 4).find((l) => l.length <= 80 && l.split(/\s+/).length <= 9 && !/:|[.?!,]$/.test(l) && !COMPANY_RX.test(l) && !/^(job description|jd|hiring|we are hiring|hi|hello|hey|dear|thanks|thank you|regards|best regards)\b/i.test(l) && !PAY_RX.test(l)) || prose.title;
 
   // Pay never reaches a public field (ADR-0008).
   let payFound = !!sec.salary;
   const noPay = (lines) => lines.map((l) => l && (l.split(/(?<=[.!?])(?<!\b(?:Rs|rs|INR|approx)\.)\s+/).filter((x) => { const pay = PAY_RX.test(x); payFound ||= pay; return !pay; }).join(' ') || null)).filter((l) => l !== null);
 
-  let desc = noPay(sec.description || lead.filter((l) => l !== title)).join('\n');
+  let desc = noPay(sec.description || jdBody(lead.filter((l) => l !== title))).join('\n').replace(/^[^\n]{2,40}:\n\n(?=[^\n]{2,40}:\n)/gm, '');
   const needs = noPay(sec.mustHave || []);
-  if (needs.length && desc) desc += '\n\nWhat you need:\n' + needs.map((l) => '- ' + l).join('\n');
+  if (needs.length && desc) desc += '\n\nWhat you need:\n' + needs.map((l) => '- ' + l.replace(/^[-•]\s*/, '')).join('\n');
   form.description = desc.replace(/\n{3,}/g, '\n\n').trim();
 
   for (const [f, said] of [['mustHave', prose.must], ['niceToHave', prose.nice]]) form[f] = jdSkills(noPay(sec[f] || said)).join(', ');
@@ -347,7 +359,7 @@ function roleFromText(text) {
   }
 
   const where = noPay(sec.locations || []).join(', ');
-  form.locations = where ? splitList(where.replace(/\s*[\/(|].*?(\)|$)/g, '').replace(/\b(on-?site|hybrid|remote)\b/gi, '')).join(', ')
+  form.locations = where ? splitList(where.replace(/\s*[\/(|].*?(\)|$)/g, '').replace(/\b(on-?site|hybrid|remote)\b/gi, '')).filter((c) => !/^(india|telangana|karnataka|tamil nadu|maharashtra|andhra pradesh|kerala|gujarat|uttar pradesh|haryana|west bengal|rajasthan)$/i.test(c)).join(', ')
     : JD_CITIES.filter((c) => new RegExp(`\\b${c}\\b`, 'i').test(text)).slice(0, 3).join(', ');
   const modeIn = first('workMode') || where || String(text);
   form.workMode = /\bhybrid\b/i.test(modeIn) ? 'hybrid' : /\bremote\b|work from home/i.test(modeIn) ? 'remote' : /\bon-?site\b|work from office|in[- ]office|^office$/i.test(modeIn) ? 'onsite' : first('workMode');

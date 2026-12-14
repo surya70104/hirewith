@@ -99,6 +99,18 @@ test('short "label:- value" lines and plain sentences are understood', async () 
   assert.equal(hi.title, 'Content Writer');
 });
 
+test('a covering letter and company headings are not mistaken for the job', async () => {
+  const letter = (await call('/api/roles/from-jd', { text: 'Harbourline Foods Private Limited\nSubject: Hiring request\nDear Team,\nWe are looking for an HR Recruiter to join us. Please do not publish this.\nKind regards,\nHead of HR' })).j;
+  assert.equal(letter.title, 'HR Recruiter');
+  assert.equal(letter.form.description, 'We are looking for an HR Recruiter to join us.');
+
+  const formal = (await call('/api/roles/from-jd', { text: 'Job Title\tAnalyst\nLocation\tHyderabad, Telangana\nEssential Skills\nValuation\nExperience with tools used across our many finance teams\nDesirable\nCFA\nSelection Process\nTwo calls.' })).j;
+  assert.equal(formal.form.locations, 'Hyderabad');
+  assert.equal(formal.form.mustHave, 'Valuation');
+  assert.equal(formal.form.niceToHave, 'CFA');
+  assert.doesNotMatch(JSON.stringify(formal.form), /Two calls/);
+});
+
 test('Word, Excel and CSV files are read', async () => {
   const para = (t) => `<w:p><w:r><w:t>${t}</w:t></w:r></w:p>`;
   const docx = zip({ 'word/document.xml': `<w:document>${['Job Title: Data Analyst', 'Location', 'Pune', 'Requirements', 'SQL', 'Excel'].map(para).join('')}</w:document>` });
