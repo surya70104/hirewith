@@ -8,13 +8,13 @@ from fastapi import Depends, FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, model_validator
 from sqlalchemy import delete, func, select
 
-from . import candidates
-from .core import (clean, DEFAULT_INTRO, DEFAULT_JOURNEY, FORM_KEYS, PLANS, check_password, hash_password, new_id, now, now_ms,
+from . import applicants, candidates
+from .core import (DEFAULT_INTRO, DEFAULT_JOURNEY, FORM_KEYS, PLANS, check_password, hash_password, new_id, now, now_ms,
                    slugify, suggest_intro_details, token_hash)
-from .db import BACKEND, Candidate, Company, Invite, LoginSession, Role
+from .db import BACKEND, Candidate, Company, Hire, Invite, LoginSession, Question, Role
+from .models import Body
 from .deps import (ApiError, BASE_URL, COOKIE, LOCAL, MAX_AGE, client, database, plan_of, signed_in, throttle)
 
 INVITE = os.environ.get("HIRING_INVITE") or secrets.token_hex(5)
@@ -68,17 +68,6 @@ def start_session(db, response: Response, co: Company) -> dict:
     return {"company": public_company(co)}
 
 
-class Body(BaseModel):
-    """Request bodies, without characters the database cannot store. Passwords are left exactly as typed."""
-
-    @model_validator(mode="before")
-    @classmethod
-    def storable(cls, data):
-        if not isinstance(data, dict):
-            return data
-        return {k: v if k in ("password", "old", "next") else clean(v) for k, v in data.items()}
-
-
 class Register(Body):
     name: str = ""
     email: str = ""
@@ -100,6 +89,7 @@ class RoleBody(Body):
     title: str | None = None
     status: str | None = None
     form: dict | None = None
+    journey: list | None = None
 
 
 @app.post("/api/register", tags=["Accounts"])
@@ -155,7 +145,8 @@ def usage(db, co: Company) -> dict:
     plan = plan_of(co)
     open_roles = db.scalar(select(func.count()).select_from(Role).where(Role.company_id == co.id, Role.status == "open"))
     people = db.scalar(select(func.count()).select_from(Candidate).where(Candidate.company_id == co.id))
-    return {"planName": plan["name"], "limits": {"roles": plan["roles"], "candidates": plan["candidates"]},
+    hired = db.scalar(select(func.count()).select_from(Hire).where(Hire.company_id == co.id, Hire.ts.startswith(now()[:7])))
+    return {"planName": plan["name"], "hiresThisMonth": hired, "limits": {"roles": plan["roles"], "candidates": plan["candidates"]},
             "used": {"roles": open_roles, "candidates": people}}
 
 
@@ -232,9 +223,34 @@ def create_role(body: RoleBody, co: Company = Depends(signed_in), db=Depends(dat
 @app.get("/api/roles/{role_id}", tags=["Roles"])
 def get_role(role_id: str, co: Company = Depends(signed_in), db=Depends(database)):
     role = own_role(db, co, role_id)
-    people = [candidates.for_company(c, role) for c in db.scalars(select(Candidate).where(Candidate.role_id == role.id))]
+    people = [candidates.for_company(c, role, co) for c in db.scalars(select(Candidate).where(Candidate.role_id == role.id))]
     return {"role": role_json(role), "candidates": sorted(people, key=lambda c: c.get("score", 0), reverse=True),
             "applyUrl": f"{BASE_URL}/apply/{role.slug}"}
+
+
+def set_journey(db, role: Role, sent: list) -> None:
+    stages = [s for s in sent if isinstance(s, dict)][:20]
+    if len(stages) < 2:
+        raise ApiError(400, "a journey needs at least two stages")
+    journey = []
+    for i, s in enumerate(stages):
+        kind = s.get("type") if s.get("type") in ("start", "stage", "assignment", "end") else "stage"
+        stage = {"id": str(s.get("id") or "s" + secrets.token_hex(3))[:20], "name": str(s.get("name") or "Stage")[:40],
+                 "type": "start" if i == 0 else kind}
+        score = str(s.get("autoAdvanceMin") or "").strip()
+        if score.isdigit() and int(score):
+            stage["autoAdvanceMin"] = min(int(score), 100)
+        message = s.get("message")
+        if isinstance(message, dict) and message.get("template"):
+            stage["message"] = {"channels": [c for c in message.get("channels") or [] if c in ("email", "whatsapp")],
+                                "template": str(message["template"])[:1500]}
+        journey.append(stage)
+    if len({s["id"] for s in journey}) != len(journey):
+        raise ApiError(400, "two stages have the same id")
+    role.journey = journey
+    for row in db.scalars(select(Candidate).where(Candidate.role_id == role.id)):
+        if not any(s["id"] == row.data.get("stageId") for s in journey):
+            candidates.change(row, stageId=journey[0]["id"])
 
 
 @app.put("/api/roles/{role_id}", tags=["Roles"])
@@ -245,6 +261,8 @@ def update_role(role_id: str, body: RoleBody, co: Company = Depends(signed_in), 
         role.form = {**role.form, **{k: str(v or "")[:4000] for k, v in body.form.items() if k in FORM_KEYS}}
     if body.title:
         role.title = body.title[:120]
+    if body.journey is not None:
+        set_journey(db, role, body.journey)
     if body.status:
         status = "closed" if body.status == "closed" else "open"
         if status == "open" and role.status != "open":
@@ -260,12 +278,14 @@ def update_role(role_id: str, body: RoleBody, co: Company = Depends(signed_in), 
 def delete_role(role_id: str, co: Company = Depends(signed_in), db=Depends(database)):
     role = own_role(db, co, role_id)
     candidates.remove_candidates(db, Candidate.role_id == role.id)
+    db.execute(delete(Question).where(Question.role_id == role.id))
     db.delete(role)
     db.commit()
     return {"ok": True}
 
 
 app.include_router(candidates.router)
+app.include_router(applicants.router)
 # Windows may not know these; browsers refuse module scripts served as plain text
 mimetypes.add_type("text/javascript", ".js")
 mimetypes.add_type("text/javascript", ".mjs")

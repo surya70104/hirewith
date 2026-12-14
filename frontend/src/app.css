@@ -12,3 +12,19 @@
 }
 .applicants td { overflow-wrap: anywhere; }
 .applicants td:empty { display: none; }
+
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0}
+.row input:not([type=checkbox]){flex:1 1 160px;width:auto;margin:0}
+.row select{width:auto;margin:0}
+.row label{margin:0}
+.grow{flex:1}
+.panel h4{margin:18px 0 6px}
+.intro{white-space:pre-wrap;font:inherit;background:var(--canvas);border:1px solid var(--line);border-radius:var(--radius);padding:12px;margin:6px 0}
+.tools{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.tools input[type=search]{flex:1 1 220px;width:auto;margin:0}
+.tools select{width:auto;margin:0}
+.cc button.link{display:block;background:none;border:0;box-shadow:none;padding:6px 0;font-weight:600;text-align:left;white-space:normal;color:var(--ink)}
+.cc select{width:100%;margin:0}
+.board{overflow-x:auto}
+.public-main .qa{border-left:3px solid var(--blue-100);padding:8px 14px;margin:10px 0;background:var(--canvas);border-radius:0 8px 8px 0}
+.panel .row>button{white-space:nowrap;flex:0 0 auto}

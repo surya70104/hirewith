@@ -27,7 +27,8 @@ Set `TEST_DATABASE_URL` to run them against PostgreSQL.
 - [x] Accounts, sign-in, change password
 - [x] Roles: list, create, edit, close, delete, plan limits
 - [x] Apply page, candidate page (status, resume, knowledge questions, withdraw), resumes, scoring, applicant list
-- [ ] Candidates, pipeline, journey, messages, Q&A
+- [x] Candidate actions, pipeline, journey, messages (recorded, not sent), Q&A, assignment, candidate conversation
+- [ ] Compare, resume review workspace, bulk "invite to conversation", job description check (with stage 5)
 - [ ] Upload and templates, map, post and share, LinkedIn
 - [ ] Calendar, interviews, email and WhatsApp settings
 - [ ] Admin page, pricing, request access

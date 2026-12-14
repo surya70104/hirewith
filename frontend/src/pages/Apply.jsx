@@ -68,6 +68,12 @@ export default function Apply({ slug }) {
       <h2>{role.title}</h2>
       <p className="m">{role.company} · {role.location} {role.workMode}</p>
       <pre>{role.description}</pre>
+      {role.faq?.length > 0 && (
+        <details className="faq">
+          <summary>Questions applicants asked ({role.faq.length})</summary>
+          {role.faq.map((x) => <p key={x.q}><b>{x.q}</b><br />{x.a}</p>)}
+        </details>
+      )}
       <form onSubmit={submit} noValidate>
         <label htmlFor="name">Full name *</label><input autoComplete="name" {...bind('name')} />
         <label htmlFor="email">Email *</label><input type="email" autoComplete="email" {...bind('email')} />

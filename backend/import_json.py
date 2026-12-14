@@ -9,13 +9,13 @@ import sys
 from pathlib import Path
 
 from app.core import clean, now
-from app.db import Candidate, Company, Invite, Resume, Role, Session
+from app.db import Candidate, Company, Hire, Invite, Message, Question, Resume, Role, Session
 
 
 def main(path: str) -> None:
     with open(path, encoding="utf-8") as handle:
         old = clean(json.load(handle))
-    added = {"companies": 0, "invites": 0, "roles": 0, "candidates": 0, "resumes": 0}
+    added = {"companies": 0, "invites": 0, "roles": 0, "candidates": 0, "resumes": 0, "messages": 0, "questions": 0, "hires": 0}
     with Session() as db:
         for c in old.get("companies", []):
             if not db.get(Company, c["id"]):
@@ -45,6 +45,19 @@ def main(path: str) -> None:
                 db.add(Resume(candidate_id=c["id"], name=meta.get("name") or "resume", kind=meta.get("kind") or "pdf",
                               at=meta.get("at") or now(), data=file.read_bytes()))
                 added["resumes"] += 1
+        for m in old.get("messages", []):
+            if db.get(Candidate, m.get("candidateId")) and not db.get(Message, m["id"]):
+                db.add(Message(id=m["id"], company_id=m["companyId"], candidate_id=m["candidateId"], ts=m.get("ts") or now(), data=m))
+                added["messages"] += 1
+        for q in old.get("questions", []):
+            if db.get(Candidate, q.get("candidateId")) and not db.get(Question, q["id"]):
+                db.add(Question(id=q["id"], company_id=q["companyId"], role_id=q["roleId"], candidate_id=q["candidateId"], ts=q.get("ts") or now(), data=q))
+                added["questions"] += 1
+        for h in old.get("hires", []):
+            if h.get("candidateId") and db.get(Company, h.get("companyId")) and not db.get(Hire, h["candidateId"]):
+                db.add(Hire(candidate_id=h["candidateId"], company_id=h["companyId"], role_id=h.get("roleId") or "",
+                            name=str(h.get("name") or "")[:120], ts=h.get("ts") or now()))
+                added["hires"] += 1
         db.commit()
     print("Added:", ", ".join(f"{n} {name}" for name, n in added.items()))
 

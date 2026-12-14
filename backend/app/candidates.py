@@ -13,9 +13,10 @@ from sqlalchemy import delete, select
 
 from . import resumes
 from .core import clean, new_id, now, split_list
-from .db import BACKEND, Candidate, Company, Resume, Role
+from .db import BACKEND, Candidate, Company, Message, Question, Resume, Role
 from .deps import ApiError, BASE_URL, client, database, plan_of, public_name, signed_in, throttle
-from .scoring import knowledge_questions, number, score_candidate
+from .journey import change, intro_message, move, talk_questions
+from .scoring import has_term, knowledge_questions, norm, number, score_candidate
 
 router = APIRouter()
 LINK_RX = re.compile(r"https://\S+")
@@ -80,15 +81,6 @@ def rescore(role: Role, row: Candidate) -> None:
     row.data = data
 
 
-def change(row: Candidate, event: str | None = None, **fields) -> None:
-    """JSON columns are only saved when a new value is assigned."""
-    data = copy.deepcopy(row.data)
-    data.update(fields)
-    if event:
-        data.setdefault("history", []).append({"ts": now(), "event": event})
-    row.data = data
-
-
 def store_resume(db, row: Candidate, file: dict, sent_text: str) -> None:
     saved = db.get(Resume, row.id) or Resume(candidate_id=row.id)
     saved.name, saved.kind, saved.data, saved.at = file["name"], file["kind"], file["data"], now()
@@ -97,11 +89,20 @@ def store_resume(db, row: Candidate, file: dict, sent_text: str) -> None:
     change(row, f"Resume uploaded ({file['name']})", resume={"name": file["name"], "kind": file["kind"], "size": len(file["data"]), "at": saved.at}, resumeText=text)
 
 
-def by_token(db, token: str) -> Candidate:
-    row = db.scalar(select(Candidate).where(Candidate.data["token"].as_string() == token))
+def by_token(db, token: str, lock: bool = True) -> Candidate:
+    """Locked while it is being changed (PostgreSQL), so two actions at once cannot undo each other."""
+    query = select(Candidate).where(Candidate.data["token"].as_string() == token)
+    row = db.scalar(query.with_for_update() if lock else query)
     if not row:
         raise ApiError(404, "not found")
     return row
+
+
+def role_faq(db, role_id: str) -> list[dict]:
+    """Answered questions the company chose to show to everyone."""
+    rows = [q.data for q in db.scalars(select(Question).where(Question.role_id == role_id))]
+    shown = sorted((q for q in rows if q.get("status") == "answered" and q.get("public")), key=lambda q: q.get("answeredAt", ""), reverse=True)
+    return [{"q": q["q"], "a": q["a"]} for q in shown[:50]]
 
 
 def open_role(db, slug: str) -> Role:
@@ -117,7 +118,7 @@ def public_role(slug: str, db=Depends(database)):
     form = role.form
     # only what the public description says: scoring keywords, preferred employers and deal-breakers stay private
     return {"title": role.title, "company": public_name(form, db.get(Company, role.company_id)), "description": form.get("description", ""),
-            "location": form.get("locations", ""), "workMode": form.get("workMode", ""), "screeningQuestion": form.get("screeningQuestion", "")}
+            "location": form.get("locations", ""), "workMode": form.get("workMode", ""), "screeningQuestion": form.get("screeningQuestion", ""), "faq": role_faq(db, role.id)}
 
 
 def read_upload(body: dict):
@@ -180,7 +181,7 @@ def save_application(db, role: Role, body: dict, file, link: str, name: str, ema
         "years": number(body.get("years")), "skills": split_list(text_of(body.get("skills"), 2000)),
         "text": "\n\n".join(x for x in (text_of(body.get("about"), 20000), qa) if x)[:20000],
         "source": "apply-page" + (f":{source}" if re.fullmatch(r"[a-z]{2,20}", source) else ""), "verdict": "", "consent": True, "outreachOk": True,
-        "stageId": first["id"], "createdAt": now(), "history": [{"ts": now(), "event": "Applied"}, {"ts": now(), "event": "Consent to contact given"}],
+        "stageId": first["id"], "createdAt": now(), "history": [{"ts": now(), "event": "Applied"}, {"ts": now(), "event": "Consent to contact given"}], "notes": [],
     }
     if questions:
         data["screening"] = [{"q": q, "a": a} for q, a in zip(questions, answers)]
@@ -192,23 +193,30 @@ def save_application(db, role: Role, body: dict, file, link: str, name: str, ema
     if file:
         store_resume(db, row, file, body.get("resumeText"))
     rescore(role, row)  # answers and resume text count before any automatic move
+    move(db, co, role, row, first["id"])
     ahead = next((s for s in role.journey if s.get("autoAdvanceMin") and row.data["score"] >= s["autoAdvanceMin"]), None)
     if ahead:
-        change(row, f"Moved to {ahead['name']} (score {row.data['score']})", stageId=ahead["id"])
+        move(db, co, role, row, ahead["id"], f"score {row.data['score']}")
     db.commit()
     return {"ok": True, "link": f"{BASE_URL}/c/{token}", "role": role.title}
 
 
 @router.get("/api/public/cand/{token}", tags=["Candidate page"])
 def candidate_page(token: str, db=Depends(database)):
-    row = by_token(db, token)
+    row = by_token(db, token, lock=False)
     c, role = row.data, db.get(Role, row.role_id)
+    co = db.get(Company, role.company_id)
+    task = c.get("assignment")
+    mine = sorted((q.data for q in db.scalars(select(Question).where(Question.candidate_id == row.id))), key=lambda q: q["ts"])
     stage = next((s["name"] for s in role.journey if s["id"] == c.get("stageId")), "")
     answered = bool(c.get("screening"))
     return {"name": c["name"], "role": role.title, "company": public_name(role.form, db.get(Company, role.company_id)), "stage": stage,
             "jd": str(role.form.get("description") or "")[:4000], "jobUrl": f"{BASE_URL}/apply/{role.slug}",
             "hasResume": bool(c.get("resume") or c.get("resumeUrl")), "resumeName": (c.get("resume") or {}).get("name", ""),
-            "knowledge": [] if answered else knowledge_questions(role.form), "knowledgeDone": answered}
+            "knowledge": [] if answered else knowledge_questions(role.form), "knowledgeDone": answered,
+            "assignment": task and {"questions": task["questions"], "submitted": bool(task.get("answers")), "dueDays": task.get("dueDays")},
+            "talk": {"questions": talk_questions(role, co), "done": bool((c.get("talk") or {}).get("submittedAt"))},
+            "faq": role_faq(db, role.id), "mine": [{"q": q["q"], "a": q["a"] if q["status"] == "answered" else ""} for q in mine]}
 
 
 @router.post("/api/public/cand/{token}/resume", tags=["Candidate page"])
@@ -252,9 +260,69 @@ def candidate_knowledge(token: str, request: Request, body: dict = Depends(read_
     return {"ok": True}
 
 
+@router.post("/api/public/cand/{token}", tags=["Candidate page"])
+def submit_assignment(token: str, request: Request, body: dict = Depends(read_body), db=Depends(database)):
+    row = by_token(db, token)
+    limited(request, "task")
+    task = row.data.get("assignment")
+    if not task or task.get("answers"):
+        raise ApiError(400, "no open assignment")
+    sent = body.get("answers") if isinstance(body.get("answers"), dict) else {}
+    answers = [{"id": q["id"], "a": str(sent.get(q["id"]) or "")[:8000]} for q in task["questions"]]
+    if not any(a["a"].strip() for a in answers):
+        raise ApiError(400, "Please write your answers first")
+    done = {**task, "answers": answers, "submittedAt": now()}
+    keywords = split_list(db.get(Role, row.role_id).form.get("assignmentKeywords"))
+    if keywords:
+        text = norm(" ".join(a["a"] for a in answers))
+        done["autoScore"] = int(sum(has_term(text, norm(k)) for k in keywords) / len(keywords) * 100 + 0.5)
+    change(row, "Assignment submitted", assignment=done)
+    db.commit()
+    return {"ok": True}
+
+
+@router.post("/api/public/cand/{token}/talk", tags=["Candidate page"])
+def candidate_talk(token: str, request: Request, body: dict = Depends(read_body), db=Depends(database)):
+    row = by_token(db, token)
+    if (row.data.get("talk") or {}).get("submittedAt"):
+        raise ApiError(409, "You already shared your answers. Thank you!")
+    limited(request, "talk")
+    role = db.get(Role, row.role_id)
+    questions = talk_questions(role, db.get(Company, role.company_id))
+    sent = body.get("answers") if isinstance(body.get("answers"), list) else []
+    answers = [{"q": q["q"], "a": str((sent[i] if i < len(sent) else "") or "").strip()[:3000]} for i, q in enumerate(questions)]
+    for i, q in enumerate(questions):
+        if q["required"] and len(answers[i]["a"]) < 40:
+            raise ApiError(400, f"Please answer question {i + 1} in a few sentences (at least 40 characters). Specific examples help most.")
+    change(row, "Shared the hiring-team conversation", talk={"answers": answers, "submittedAt": now()})
+    db.commit()
+    return {"ok": True}
+
+
+@router.post("/api/public/cand/{token}/question", tags=["Candidate page"])
+def candidate_question(token: str, request: Request, body: dict = Depends(read_body), db=Depends(database)):
+    row = by_token(db, token)
+    limited(request, "q")
+    text = re.sub(r"\s+", " ", str(body.get("q") or "")).strip()[:600]
+    if len(text) < 5:
+        raise ApiError(400, "Please write your question")
+    waiting = [q for q in db.scalars(select(Question).where(Question.candidate_id == row.id)) if q.data.get("status") == "open"]
+    if len(waiting) >= 5:
+        raise ApiError(429, "You have 5 questions waiting. We will answer them soon.")
+    question_id, ts = new_id("q_"), now()
+    db.add(Question(id=question_id, company_id=row.company_id, role_id=row.role_id, candidate_id=row.id, ts=ts, data={
+        "id": question_id, "companyId": row.company_id, "roleId": row.role_id, "candidateId": row.id, "q": text, "a": "",
+        "status": "open", "public": True, "ts": ts}))
+    change(row, "Asked a question: " + text[:80])
+    db.commit()
+    return {"ok": True}
+
+
 def remove_candidates(db, *where) -> None:
     ids = db.scalars(select(Candidate.id).where(*where)).all()
     db.execute(delete(Resume).where(Resume.candidate_id.in_(ids)))
+    db.execute(delete(Message).where(Message.candidate_id.in_(ids)))
+    db.execute(delete(Question).where(Question.candidate_id.in_(ids)))
     db.execute(delete(Candidate).where(Candidate.id.in_(ids)))
 
 
@@ -266,11 +334,12 @@ def withdraw(token: str, db=Depends(database)):
     return {"ok": True}
 
 
-def for_company(row: Candidate, role: Role) -> dict:
+def for_company(row: Candidate, role: Role, co: Company) -> dict:
     """What the company sees: never the candidate's private token, only the link to their page."""
     data = {k: v for k, v in row.data.items() if k not in ("token", "resumeText")}
     data["selfLink"] = f"{BASE_URL}/c/{row.data.get('token', '')}"
     data["stage"] = next((s["name"] for s in role.journey if s["id"] == row.data.get("stageId")), "")
+    data["intro"] = intro_message(role, row.data, co) if row.data.get("outreachOk") else ""
     return data
 
 

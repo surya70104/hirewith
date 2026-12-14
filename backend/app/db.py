@@ -94,4 +94,34 @@ class Resume(Base):
     data: Mapped[bytes] = mapped_column(LargeBinary)
 
 
+class Message(Base):
+    __tablename__ = "messages"
+    id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    company_id: Mapped[str] = mapped_column(String(40), index=True)
+    candidate_id: Mapped[str] = mapped_column(String(40), index=True)
+    ts: Mapped[str] = mapped_column(String(30))
+    data: Mapped[dict] = mapped_column(JSON)
+
+
+class Question(Base):
+    __tablename__ = "questions"
+    id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    company_id: Mapped[str] = mapped_column(String(40), index=True)
+    role_id: Mapped[str] = mapped_column(String(40), index=True)
+    candidate_id: Mapped[str] = mapped_column(String(40), index=True)
+    ts: Mapped[str] = mapped_column(String(30))
+    data: Mapped[dict] = mapped_column(JSON)
+
+
+class Hire(Base):
+    """A candidate moved to Hired: kept for the monthly bill even if their record is later erased."""
+
+    __tablename__ = "hires"
+    candidate_id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    company_id: Mapped[str] = mapped_column(String(40), index=True)
+    role_id: Mapped[str] = mapped_column(String(40))
+    name: Mapped[str] = mapped_column(String(120))
+    ts: Mapped[str] = mapped_column(String(30))
+
+
 Base.metadata.create_all(engine)

@@ -21,7 +21,7 @@ export default function Shell({ me, view, go, signOut }) {
       <div className="plan-box">
         <b>{usage.planName} plan</b>
         <div className="meter"><span style={{ width: filled + '%' }} /></div>
-        <small>{usage.used.roles}/{usage.limits.roles} roles · {usage.used.candidates}/{usage.limits.candidates} candidates</small>
+        <small>{usage.used.roles}/{usage.limits.roles} roles · {usage.used.candidates}/{usage.limits.candidates} candidates{usage.hiresThisMonth > 0 && ` · hires this month ${usage.hiresThisMonth}`}</small>
       </div>
       <div className="side-user">
         <span className="avatar">{company.name.slice(0, 3)}</span>
