@@ -16,4 +16,4 @@ From a role, generate ready-to-paste texts for: Ravi's LinkedIn post, Whhoohh pa
 - [x] Applications per channel visible on the role (portal hub).
 
 ## Built so far
-Portal hub: "Copy post & open" copies the share text with that site's `?src=` link and opens the site; "Mark as posted" logs it in Activity. Nothing is published automatically.
+Portal hub: "Post" copies the share text with that site's `?src=` link and opens the site; "Mark as posted" logs it in Activity; a clock button lists each posting with date and time. Nothing is published automatically.
