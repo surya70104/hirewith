@@ -610,11 +610,35 @@ const PORTALS=[
  ['Apna','Entry-level and operations hiring','https://employer.apna.co/','Free for employers, mostly non-IT.'],
  ['Cutshort','Tech roles','https://cutshort.io/login','Free base tier.'],
  ['Freshersworld','Freshers','https://www.freshersworld.com/','Free posting.']];
+// Post kit (FEAT-024): copy the post with this site's own apply link and open the site. Nothing is published for you.
+const POSTKEY=name=>name.split(' ')[0].toLowerCase();
+const POSTURL={LinkedIn:'https://www.linkedin.com/feed/?shareActive=true'};
+async function postKit(){
+  const note=$('#pkm');let kit;
+  try{kit=await api('POST','/roles/'+ROLE.id+'/sharekit',{})}catch(e){if(note)note.textContent=e.message;return}
+  const box=$('#tb');
+  box.querySelectorAll('[data-copy]').forEach(a=>a.onclick=()=>{
+    const name=a.dataset.copy,text=kit.text.replace(kit.url,kit.url+'?src='+POSTKEY(name)),out=a.closest('.pf').nextElementSibling;
+    const byHand=()=>{out.hidden=false;const t=out.querySelector('textarea');t.value=text;t.select();note.textContent='Could not copy by itself. Copy the text shown under '+name+'.'};
+    if(!navigator.clipboard)return byHand();
+    navigator.clipboard.writeText(text).then(()=>{note.textContent='Copied the post for '+name+'. Paste it (Ctrl+V) on the page that opened, then come back and click "Mark as posted".'},byHand);
+  });
+  box.querySelectorAll('[data-posted]').forEach(b=>b.onclick=async()=>{
+    const name=b.dataset.posted,link=prompt('Posted on '+name+'? Paste the link to your post (optional), then press OK.','');
+    if(link===null)return;
+    const entry={kind:'post',portal:name,title:'Posted on '+name,url:link.trim()};
+    try{await api('POST','/roles/'+ROLE.id+'/activity',entry)}catch(e){note.textContent=e.message;return}
+    ACT.unshift({...entry,ts:new Date().toISOString(),detail:'',url:/^https?:\/\//.test(entry.url)?entry.url:''});portals();
+  });
+}
+
 function portals(){
   const tint={LinkedIn:'#0A66C2','Naukri / Resdex':'#1E3A8A',Indeed:'#2557A7',foundit:'#7C3AED',Internshala:'#EA7A1E',Apna:'#1F9D66',Cutshort:'#0E8FA8',Freshersworld:'#D9466F'};
   $('#tb').innerHTML=`<div class="card"><h2>Portal hub</h2><div class="note amber">${Shell.icon('lock')}<span>For your safety, Hirewith never asks for or stores portal passwords. You (or the Claude browser pane in your own session) sign in on each portal's own site. Profiles found there are captured into this role, and everything done is logged under Activity.</span></div>
-  ${PORTALS.map(p=>`<div class="pf"><span class="logo-sq" style="background:${tint[p[0]]||'var(--blue)'}">${esc(p[0][0])}</span><div style="flex:1;min-width:0"><b>${esc(p[0])}</b><br><span class="hint">${esc(p[1])}. ${esc(p[3])}</span></div><a class="btn" href="${esc(p[2])}" target="_blank" rel="noopener">Open and sign in ↗</a></div>`).join('')}</div>
+  ${/\/\/(localhost|127\.)/.test(APPLY)?'<p class="hint">These links work only on this computer until the site is live, so do not publish them yet.</p>':''}<p class="hint" id="pkm" role="status"></p>
+  ${PORTALS.map(p=>{const last=ACT.filter(a=>a.kind==='post'&&a.portal===p[0]).sort((x,y)=>y.ts.localeCompare(x.ts))[0],n=CANDS.filter(c=>c.source==='apply-page:'+POSTKEY(p[0])).length;return `<div class="pf"><span class="logo-sq" style="background:${tint[p[0]]||'var(--blue)'}">${esc(p[0][0])}</span><div style="flex:1;min-width:0"><b>${esc(p[0])}</b><br><span class="hint">${esc(p[1])}. ${esc(p[3])}</span>${last||n?`<br><span class="hint posted">${[last?'Posted on '+new Date(last.ts).toLocaleDateString():'',n?n+' applied from this link':''].filter(Boolean).join(' · ')}${last&&last.url?` · <a href="${esc(last.url)}" target="_blank" rel="noopener">view post</a>`:''}</span>`:''}</div><div class="pf-actions"><a class="btn p" data-copy="${esc(p[0])}" href="${esc(POSTURL[p[0]]||p[2])}" target="_blank" rel="noopener">Copy post &amp; open ↗</a><button type="button" data-posted="${esc(p[0])}">Mark as posted</button><a class="btn" href="${esc(p[2])}" target="_blank" rel="noopener">Open and sign in ↗</a></div></div><div hidden><textarea rows="5" readonly aria-label="Post text for ${esc(p[0])}"></textarea></div>`}).join('')}</div>
   <div class="card"><h3>This role's apply page</h3><p class="hint">Share this link on every portal and in WhatsApp groups. It is also listed on Google Jobs.</p><input readonly value="${esc(APPLY)}" onclick="this.select()"></div>`;
+  postKit();
 }
 function activity(){
   const bySrc={};CANDS.forEach(c=>bySrc[c.source]=(bySrc[c.source]||0)+1);

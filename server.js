@@ -1242,7 +1242,7 @@ const SOURCES = ['linkedin', 'naukri', 'indeed', 'iimjobs', 'instahyre', 'cutsho
 const sourceLinks = (r) => Object.fromEntries(SOURCES.map((src) => [src, `${BASE}/apply/${r.slug}?src=${src}`]));
 function shareKit(r, co) {
   const url = `${BASE}/apply/${r.slug}`, f = r.form, loc = splitList(f.locations)[0] || '';
-  const text = `We're hiring: ${r.title}${loc ? ' (' + loc + ')' : ''}${f.salary ? ' | ' + f.salary : ''}\n${/immediate/i.test(f.description) ? 'Immediate joiners (0-day notice) only.\n' : ''}${f.publicName ? '' : `Must have: ${splitList(f.mustHave).join(', ')}\n`}Apply in 2 minutes: ${url}`;
+  const text = `We're hiring: ${r.title}${loc ? ' (' + loc + ')' : ''}\n${/immediate/i.test(f.description) ? 'Immediate joiners (0-day notice) only.\n' : ''}${f.publicName ? '' : `Must have: ${splitList(f.mustHave).join(', ')}\n`}Apply in 2 minutes: ${url}`;
   return {
     text, url, whatsapp: `https://wa.me/?text=${encodeURIComponent(text)}`, check: jdCheck(r), links: sourceLinks(r),
     channels: [

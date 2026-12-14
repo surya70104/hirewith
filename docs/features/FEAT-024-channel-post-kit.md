@@ -1,6 +1,6 @@
 # FEAT-024: Channel post kit and posted-where log
 
-- Status: Proposed
+- Status: In progress (branch `post-buttons`: copy-and-open buttons and posted log built; per-channel texts still to do)
 - Journey: 03
 - ADRs: 0009
 
@@ -13,4 +13,7 @@ From a role, generate ready-to-paste texts for: Ravi's LinkedIn post, Whhoohh pa
 
 ## Acceptance criteria
 - [ ] Texts pass the JD check (no budget, no address, anonymous when confidential).
-- [ ] Applications per channel visible on the role.
+- [x] Applications per channel visible on the role (portal hub).
+
+## Built so far
+Portal hub: "Copy post & open" copies the share text with that site's `?src=` link and opens the site; "Mark as posted" logs it in Activity. Nothing is published automatically.
