@@ -13,7 +13,7 @@ from fastapi import APIRouter, Depends
 from .company import masked, save_settings, settings_of
 from .core import new_id, now
 from .db import Alert, Company, Session
-from .deps import ApiError, database, signed_in
+from .deps import ApiError, database, plan_of, signed_in
 from .models import Body
 
 router = APIRouter()
@@ -26,6 +26,22 @@ WA_PHONE_ID = os.environ.get("HIRING_WA_PHONE_ID", "")
 WA_TO = re.sub(r"\D", "", os.environ.get("HIRING_WA_ALERT_TO", ""))
 WA_TEMPLATE = os.environ.get("HIRING_WA_ALERT_TEMPLATE", "")
 WA_LANG = os.environ.get("HIRING_WA_TEMPLATE_LANG", "en")
+WA_VERSION = os.environ.get("HIRING_WA_VERSION", "v23.0")  # Meta retires old Graph API versions
+
+
+def international(phone: str) -> str:
+    digits = re.sub(r"\D", "", phone).lstrip("0")
+    return "91" + digits if len(digits) == 10 else digits
+
+
+def company_post(s: dict, to: str, payload: dict):
+    return httpx.post(f"https://graph.facebook.com/{WA_VERSION}/{s['waPhoneId']}/messages", headers={"Authorization": "Bearer " + s["waToken"]},
+                      timeout=30, json={"messaging_product": "whatsapp", "to": international(to), **payload})
+
+
+def template_message(name: str, language: str, values: list[str]) -> dict:
+    components = [{"type": "body", "parameters": [{"type": "text", "text": v} for v in values]}] if values else []
+    return {"type": "template", "template": {"name": name, "language": {"code": language}, "components": components}}
 
 
 def _json(reply) -> dict:
@@ -75,7 +91,7 @@ def can_email(s: dict) -> bool:
     return zoho_ready(s) or bool(s.get("resendKey") and s.get("fromEmail"))
 
 
-def deliver(company_id: str, s: dict, channel: str, to: str, subject: str, body: str) -> tuple[str, str]:
+def deliver(company_id: str, s: dict, channel: str, to: str, subject: str, body: str, values: list[str] | None = None) -> tuple[str, str]:
     """(status, note). Never raises: a failed send is recorded, not lost."""
     try:
         if channel == "email" and zoho_ready(s):
@@ -86,10 +102,11 @@ def deliver(company_id: str, s: dict, channel: str, to: str, subject: str, body:
                                json={"from": s["fromEmail"], "to": [to], "subject": subject, "text": body})
             return ("sent", "") if reply.status_code < 300 else ("failed", reply.text[:200])
         if channel == "whatsapp" and s.get("waToken") and s.get("waPhoneId"):
-            digits = re.sub(r"\D", "", to).lstrip("0")
-            reply = httpx.post(f"https://graph.facebook.com/v20.0/{s['waPhoneId']}/messages", headers={"Authorization": "Bearer " + s["waToken"]}, timeout=30,
-                               json={"messaging_product": "whatsapp", "to": "91" + digits if len(digits) == 10 else digits, "type": "text", "text": {"body": body}})
-            return ("sent", "") if reply.status_code < 300 else ("failed", reply.text[:200])
+            # an automatic message uses the approved template when one is set; typed text goes as typed
+            template = s.get("waTemplate") if values else ""
+            message = template_message(template, s.get("waTemplateLang") or "en", values) if template else {"type": "text", "text": {"body": body}}
+            reply = company_post(s, to, message)
+            return ("sent", f"template {template}" if template else "") if reply.status_code < 300 else ("failed", reply.text[:200])
     except (httpx.HTTPError, ValueError, KeyError) as exc:
         return "failed", str(exc)[:200]
     return "dry-run", "No provider configured: stored in outbox only"
@@ -101,7 +118,7 @@ def desk_ready() -> bool:
 
 def desk_post(payload: dict, to: str) -> tuple[bool, str]:
     try:
-        reply = httpx.post(f"https://graph.facebook.com/v21.0/{WA_PHONE_ID}/messages", headers={"Authorization": "Bearer " + WA_TOKEN},
+        reply = httpx.post(f"https://graph.facebook.com/{WA_VERSION}/{WA_PHONE_ID}/messages", headers={"Authorization": "Bearer " + WA_TOKEN},
                            json={"messaging_product": "whatsapp", "to": to, **payload}, timeout=30)
     except httpx.HTTPError as exc:
         return False, "could not reach WhatsApp: " + str(exc)[:150]
@@ -135,6 +152,8 @@ class Keys(Body):
     resendKey: str | None = None
     waToken: str | None = None
     waPhoneId: str | None = None
+    waTemplate: str | None = None
+    waTemplateLang: str | None = None
 
 
 class ZohoSetup(Body):
@@ -226,6 +245,26 @@ def test_zoho(body: TestMail, co: Company = Depends(signed_in), db=Depends(datab
         zoho_send(co.id, s, to, "Hirewith test email", f"This is a test from Hirewith for {co.name}. Candidate emails will be sent from {s['zohoFrom']}.")
     except (ValueError, httpx.HTTPError) as exc:
         raise ApiError(400, str(exc)[:200])
+    return {"ok": True, "to": to}
+
+
+@router.post("/api/settings/whatsapp/test", tags=["Messaging"])
+def test_whatsapp(body: TestMail, co: Company = Depends(signed_in), db=Depends(database)):
+    """Meta's ready-made hello_world template, so the keys and the number can be checked."""
+    if not plan_of(co)["whatsapp"]:
+        raise ApiError(402, "WhatsApp needs a paid plan")
+    s = settings_of(db, co.id)
+    if not (s.get("waToken") and s.get("waPhoneId")):
+        raise ApiError(400, "Save the phone number ID and access token first")
+    to = international(body.to)
+    if len(to) < 11:
+        raise ApiError(400, "Enter the phone number to send the test to")
+    try:
+        reply = company_post(s, to, template_message("hello_world", "en_US", []))
+    except (httpx.HTTPError, ValueError):
+        raise ApiError(400, "WhatsApp could not be reached")
+    if reply.status_code >= 300:
+        raise ApiError(400, "WhatsApp said: " + str((_json(reply).get("error") or {}).get("message") or reply.status_code)[:200])
     return {"ok": True, "to": to}
 
 

@@ -59,11 +59,17 @@ function Zoho({ me, saved }) {
 
 export default function Settings({ me, go, saved }) {
   const s = me.company.settings || {};
-  const [form, setForm] = useState({ fromEmail: s.fromEmail || '', resendKey: s.resendKey || '', waToken: s.waToken || '', waPhoneId: s.waPhoneId || '' });
+  const [form, setForm] = useState({ fromEmail: s.fromEmail || '', resendKey: s.resendKey || '', waToken: s.waToken || '', waPhoneId: s.waPhoneId || '', waTemplate: s.waTemplate || '', waTemplateLang: s.waTemplateLang || 'en' });
+  const [testTo, setTestTo] = useState('');
+  const [tested, setTested] = useState({ text: '', ok: true });
   const [message, setMessage] = useState({ text: '', ok: true });
   const field = (key, id, label) => <div><label htmlFor={id}>{label}</label><input id={id} value={form[key]} onChange={(e) => setForm({ ...form, [key]: e.target.value })} /></div>;
   const save = async () => {
     try { await api('PUT', '/settings', form); await saved(); setMessage({ text: 'Saved', ok: true }); } catch (e) { setMessage({ text: e.message, ok: false }); }
+  };
+  const test = async () => {
+    setTested({ text: 'Sending…', ok: true });
+    try { const r = await api('POST', '/settings/whatsapp/test', { to: testTo }); setTested({ text: `WhatsApp accepted the test to ${r.to}. Check that phone.`, ok: true }); } catch (e) { setTested({ text: e.message, ok: false }); }
   };
   return (
     <>
@@ -75,9 +81,17 @@ export default function Settings({ me, go, saved }) {
         <div className="grid g2" style={{ rowGap: 0 }}>
           {field('fromEmail', 's1', 'From email (verified in Resend)')}{field('resendKey', 's2', 'Resend API key')}
           {field('waToken', 's3', 'WhatsApp access token')}{field('waPhoneId', 's4', 'WhatsApp phone number ID')}
+          {field('waTemplate', 's5', 'Template name for automatic messages (optional)')}{field('waTemplateLang', 's6', 'Template language code')}
         </div>
         <p className={message.ok ? 'ok' : 'err'} role="status">{message.text}</p>
         <div className="actions-r"><button onClick={() => go('roles')}>Back</button><button className="p" onClick={save}>Save changes</button></div>
+      </div>
+      <div className="card">
+        <h2>Test WhatsApp</h2>
+        <p className="hint">Save your keys first. This sends Meta's ready-made "hello_world" message to the number.</p>
+        <label htmlFor="wt">Phone number with country code</label><input id="wt" placeholder="+91 98765 43210" value={testTo} onChange={(e) => setTestTo(e.target.value)} />
+        <p className={tested.ok ? 'ok' : 'err'} role="status">{tested.text}</p>
+        <div className="actions-r"><button className="p" onClick={test}>Send test WhatsApp</button></div>
       </div>
       <Zoho key={s.zohoFrom || 'off'} me={me} saved={saved} />
     </>

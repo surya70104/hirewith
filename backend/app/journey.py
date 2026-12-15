@@ -45,12 +45,14 @@ def record_message(db, co: Company, row, channel: str, to: str, subject: str, bo
         "subject": subject, "body": body, "ts": ts, "status": status, "note": note}))
 
 
-def send_message(db, co: Company, row, channel: str, to: str, subject: str, body: str) -> str:
+def send_message(db, co: Company, row, channel: str, to: str, subject: str, body: str, values: list[str] | None = None) -> str:
     """Sends when a provider is connected; otherwise the message waits in the outbox for the recruiter."""
     if channel == "whatsapp" and not plan_of(co)["whatsapp"]:
         status, note = "skipped", "WhatsApp needs a paid plan"
     else:
-        status, note = deliver(co.id, settings_of(db, co.id), channel, to, subject, body)
+        status, note = deliver(co.id, settings_of(db, co.id), channel, to, subject, body, values)
+        if channel == "whatsapp" and note.startswith("template "):
+            body = f"[{note}] " + " | ".join(values or [])  # record what was really sent
     record_message(db, co, row, channel, to, subject, body, status, note)
     change(row, f"{channel} {status}")
     return status
@@ -126,7 +128,7 @@ def move(db, co: Company, role: Role, row, stage_id: str, by: str = "") -> None:
         for channel in message.get("channels", []):
             to = c.get("email") if channel == "email" else c.get("phone")
             if to:
-                send_message(db, co, row, channel, to, f"{role.title} at {company}: {stage['name']}", body)
+                send_message(db, co, row, channel, to, f"{role.title} at {company}: {stage['name']}", body, [first_name(c), role.title, values["link"]])
 
 
 def intro_message(role: Role, c: dict, co: Company) -> str:
