@@ -1,4 +1,5 @@
-// The public front page: what Hirewith does, sign in, sign up by invite, and "request access".
+// The public front page: what Hirewith does, then one box at a time: sign in, sign up by invite, or "request access".
+// The address says which: /#signup, /#request, anything else is sign in. Invite links (/signup?code=) open sign up.
 import { useEffect, useState } from 'react';
 import { api } from '../api.js';
 import { Legal } from './Pricing.jsx';
@@ -17,14 +18,29 @@ function Password({ id, label, value, onChange, onEnter, autoComplete }) {
   );
 }
 
+const boxFor = (code) => {
+  const hash = window.location.hash;
+  if (hash === '#request') return 'request';
+  if (hash === '#signup') return 'signup';
+  return !hash && (code || window.location.pathname === '/signup') ? 'signup' : 'signin';
+};
+
 export default function Auth({ onSignedIn }) {
   const code = new URLSearchParams(window.location.search).get('code') || '';
   const [login, setLogin] = useState({ email: '', password: '' });
   const [join, setJoin] = useState({ name: '', email: '', password: '', invite: code });
   const [errors, setErrors] = useState({});
+  const [box, setBox] = useState(() => boxFor(code));
   useEffect(() => {
-    if (window.location.hash) document.getElementById(window.location.hash.slice(1))?.scrollIntoView();
-  }, []);
+    const change = () => { setErrors({}); setBox(boxFor(code)); };
+    window.addEventListener('hashchange', change);
+    return () => window.removeEventListener('hashchange', change);
+  }, [code]);
+  // after choosing another box, bring it into view
+  useEffect(() => {
+    if (window.location.hash === '#how') document.getElementById('how')?.scrollIntoView();
+    else if (window.location.hash) document.getElementById('auth')?.scrollIntoView();
+  }, [box]);
 
   const signIn = async () => {
     setErrors({});
@@ -49,7 +65,7 @@ export default function Auth({ onSignedIn }) {
           <span className="tag">Hirewith by Whhoohh</span>
           <h1>Hire the right people, fast.<br />Pay when it works.</h1>
           <p>Define your hiring journey once. Hirewith publishes your role to Google Jobs and free portals, scores applicants, sends assignments, and messages candidates on email and WhatsApp, with consent.</p>
-          <div className="cta"><a className="btn p" href="#auth">{code ? 'Create your account' : 'Sign in or start free'} →</a><a className="btn" href="/pricing">See pricing</a></div>
+          <div className="cta"><a className="btn p" href={code ? '#signup' : '#auth'}>{code ? 'Create your account' : 'Sign in or start free'} →</a><a className="btn" href="/pricing">See pricing</a></div>
         </div>
       </section>
       <div className="steps" id="how">
@@ -60,18 +76,21 @@ export default function Auth({ onSignedIn }) {
             <div key={n} className="card"><span className="num">{n}</span><h3>{title}</h3><p className="hint">{text}</p></div>
         ))}
       </div>
-      <div className="authbox" id="auth">
-        <div className="grid g2">
-          <div className="card">
+      <div className={'authbox' + (box === 'request' ? '' : ' one')} id="auth">
+        {box === 'signin' && (
+          <div className="card" key="signin">
             <h2>Sign in</h2>
             <p className="hint">Access your hiring workspace</p>
             {field(login, setLogin, 'email', 'le', 'Work email', signIn, { autoComplete: 'username', placeholder: 'name@company.com' })}
             <Password id="lp" label="Password" autoComplete="current-password" value={login.password} onChange={(password) => setLogin({ ...login, password })} onEnter={signIn} />
             <p className="err" role="alert">{errors.login}</p>
             <button className="ink" onClick={signIn}>Sign in</button>
+            <p className="hint swap">New to Hirewith? <a href="#signup">Sign up</a></p>
           </div>
-          <div className="card">
-            <h2>New company account</h2>
+        )}
+        {box === 'signup' && (
+          <div className="card" key="signup">
+            <h2>Sign up</h2>
             <p className="hint">Set up your company workspace</p>
             {field(join, setJoin, 'name', 'rn', 'Company name', create)}
             {field(join, setJoin, 'email', 're', 'Work email', create, { placeholder: 'you@company.com' })}
@@ -79,10 +98,16 @@ export default function Auth({ onSignedIn }) {
             {field(join, setJoin, 'invite', 'ri', 'Invite code', create, { placeholder: 'hw-xxxxxxxxxxxx' })}
             <p className="err" role="alert">{errors.join}</p>
             <button className="p" onClick={create}>Create account</button>
-            <p className="hint">Hirewith is invite-only for now. No invite code? <a href="#request">Request access</a> and we reply within one working day.</p>
+            <p className="hint swap">Don't have an invitation code? <a href="#request">Request access</a> and we reply within 1 day.</p>
+            <p className="hint swap">Already have an account? <a href="#auth">Sign in</a></p>
           </div>
-        </div>
-        <RequestAccess />
+        )}
+        {box === 'request' && (
+          <>
+            <RequestAccess />
+            <p className="hint swap">Already have an account? <a href="#auth">Sign in</a></p>
+          </>
+        )}
       </div>
       <Legal />
     </>
