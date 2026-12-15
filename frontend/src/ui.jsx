@@ -1,8 +1,15 @@
+import { createContext, useContext } from 'react';
+
+// Goes to the previous page or tab; null when there is nothing to go back to.
+export const BackContext = createContext(null);
+
 // The header band used by every workspace screen.
 export function PageHeader({ crumbs, title, children }) {
+  const back = useContext(BackContext);
   return (
     <div className="ph">
       <div className="ph-t">
+        {back && <button type="button" className="back" onClick={back}>← Back</button>}
         <div className="crumbs"><span>Workspace</span><span>/</span>{crumbs}</div>
         <h1>{title}</h1>
       </div>

@@ -81,10 +81,10 @@ export default function RoleForm({ id, go, changed, saved, company }) {
     // a cleared form must not be saved over the role by one stray click
     if (id && !name.trim()) return setError('Give the job a title before saving.');
     if (id) return run(() => api('PUT', '/roles/' + id, { title: name, form }), saved);
-    return run(() => api('POST', '/roles', { title: name, form }), async (role) => { localStorage.removeItem(draftKey); await changed(); go('role', role.id); });
+    return run(() => api('POST', '/roles', { title: name, form }), async (role) => { localStorage.removeItem(draftKey); await changed(); go('role', role.id, undefined, true); });
   };
   const toggle = () => run(() => api('PUT', '/roles/' + id, { status: status === 'open' ? 'closed' : 'open' }), saved);
-  const remove = () => window.confirm('Delete this role and all its candidates?') && run(() => api('DELETE', '/roles/' + id), async () => { await changed(); go('roles'); });
+  const remove = () => window.confirm('Delete this role and all its candidates?') && run(() => api('DELETE', '/roles/' + id), async () => { await changed(); go('roles', undefined, undefined, true); });
 
   // "Upload": the chosen job description fills the form; nothing is saved until the manager creates the role
   const upload = async (event) => {

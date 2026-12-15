@@ -21,7 +21,8 @@ const TABS = [['candidates', 'Candidates'], ['board', 'Pipeline'], ['outreach', 
 export default function RolePage({ id, me, start, go, changed }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
-  const [tab, setTab] = useState(start || 'candidates');
+  const tab = start || 'candidates'; // the tab is part of the address history, so Back returns to the previous one
+  const setTab = (next) => go('role', id, next === 'candidates' ? undefined : next);
   const [view, setView] = useState(null);
   const [review, setReview] = useState(null); // null when closed, otherwise the candidate to start with
   const [copied, setCopied] = useState(false);
@@ -32,11 +33,12 @@ export default function RolePage({ id, me, start, go, changed }) {
     setView((v) => v || startView(d.candidates));
   }).catch((e) => setError(e.message)), [id]);
   useEffect(() => { load(); }, [load]);
+  useEffect(() => { setReview(null); }, [start]);
   useEffect(() => { api('GET', '/wa/status').then((r) => setDesk(!!r.configured)).catch(() => {}); }, []);
   // after any change: this role, and the counts in the sidebar
   const reload = useCallback(async () => { await load(); await changed(); }, [load, changed]);
 
-  if (!data || !view) return <p className="err">{error}</p>;
+  if (!data || !view) return error ? <><PageHeader crumbs={<b>Role</b>} title="Role" /><p className="err">{error}</p></> : null;
   const { role, candidates, applyUrl, activity } = data;
   const applications = candidates.filter(isApp).length;
   const stats = [
