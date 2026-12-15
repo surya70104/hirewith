@@ -169,6 +169,10 @@ export default function CandidatePanel({ c, role, me, desk, reload, keyword, clo
                 {iv.at ? new Date(iv.at).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : 'Time to be confirmed'} · {iv.mode}
                 {iv.link && <> · <a href={iv.link} target="_blank" rel="noopener noreferrer">link</a></>} · {iv.status}{iv.rating ? ` · ${iv.rating}/5` : ''}
               </span>
+              <button className="n d" title={iv.googleEventId ? 'Delete this interview and remove it from your Google Calendar' : 'Delete this interview'} onClick={() => {
+                if (!window.confirm('Delete this interview?' + (iv.googleEventId ? ' It is also removed from your Google Calendar, and Google tells the candidate.' : ''))) return;
+                run(() => api('DELETE', `/candidates/${c.id}/interviews/${iv.id}`));
+              }}>Delete</button>
               {['scheduled', 'tbd', 'rescheduled'].includes(iv.status) && (
                 <button className="n p" title="Send the time and link to the candidate by email and WhatsApp" onClick={async () => {
                   setError('');
