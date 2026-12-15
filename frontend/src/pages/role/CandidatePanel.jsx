@@ -70,6 +70,7 @@ export default function CandidatePanel({ c, role, me, desk, reload, keyword, clo
   const [google, setGoogle] = useState(false); // is a Google calendar connected
   const [invite, setInvite] = useState(true);
   const [googleNote, setGoogleNote] = useState('');
+  const [justSaved, setJustSaved] = useState(''); // the interview just saved, so its link can be sent on WhatsApp
   useEffect(() => { api('GET', '/google/status').then((r) => setGoogle(r.connected && r.available)).catch(() => {}); }, []);
 
   const run = async (action) => {
@@ -176,7 +177,17 @@ export default function CandidatePanel({ c, role, me, desk, reload, keyword, clo
           <button className="p" onClick={() => { setGoogleNote(''); run(async () => {
             const reply = await post('/interviews', { ...meeting, link: meeting.link.trim(), interviewer: meeting.interviewer.trim(), at: meeting.at ? new Date(meeting.at).toISOString() : '', calendar: google && invite });
             setGoogleNote(reply.interview.googleError || (reply.interview.googleEventId ? 'Added to Google Calendar.' : ''));
+            setJustSaved(reply.interview.id);
           }); }}>Save interview</button>
+          {justSaved && c.waNumber && (
+            <button className="n" onClick={async () => {
+              // the text carries the time and the link; you press send in your own WhatsApp
+              const m = await api('GET', `/candidates/${c.id}/interviews/${justSaved}/message`);
+              openTab(`https://wa.me/${c.waNumber}?text=${encodeURIComponent(m.text)}`);
+              if (c.outreachOk) run(() => post('/message', { manual: 'whatsapp', text: m.text }));
+              setJustSaved('');
+            }}>Send the link on WhatsApp</button>
+          )}
           <p className="hint" role="status">{googleNote || (google ? 'Untick the box to save without telling anyone.' : 'Then use Interviews → WhatsApp to send the time and link, or Calendar to create the Google Meet invite.')}</p>
         </details>
       </section>
