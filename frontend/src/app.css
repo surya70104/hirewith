@@ -30,3 +30,10 @@ label.btn{display:inline-block;cursor:pointer;margin:0}
 /* one box at a time on the front page */
 .authbox.one{max-width:460px}
 .swap{text-align:center;margin:14px 0 0}
+/* the new role's preview */
+dialog.preview{width:min(760px,94vw);max-height:90vh;padding:0;border:1px solid var(--line);border-radius:12px;background:var(--canvas)}
+dialog.preview::backdrop{background:rgba(15,23,42,.45)}
+.preview-top{position:sticky;top:0;z-index:1;display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 20px;background:#fff;border-bottom:1px solid var(--line)}
+dialog.preview .public-main{margin:16px auto}
+fieldset.plain{border:0;margin:0;padding:0;min-width:0}
+.sticky-bar{flex-wrap:wrap}

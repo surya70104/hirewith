@@ -60,7 +60,7 @@ function Workspace() {
       <Shell me={me} view={view.name} go={go} signOut={signOut} />
       <main className="wrap">
         {view.name === 'roles' && <Roles go={go} />}
-        {view.name === 'role' && !view.id && <RoleForm go={go} changed={refresh} />}
+        {view.name === 'role' && !view.id && <RoleForm go={go} changed={refresh} company={me.company} />}
         {view.name === 'role' && view.id && <RolePage key={view.id} id={view.id} me={me} start={view.tab} go={go} changed={refresh} />}
         {view.name === 'account' && <Account me={me} go={go} />}
         {view.name === 'calendar' && <Calendar go={go} />}

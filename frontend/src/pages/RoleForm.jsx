@@ -3,20 +3,43 @@ import { api } from '../api.js';
 import { jdPayload } from '../lib/jd.js';
 import { PageHeader } from '../ui.jsx';
 import { SECTIONS } from './fields.js';
+import RolePreview from './RolePreview.jsx';
+
+// The unfinished new role is kept in this browser, one for each company.
+const readDraft = (key) => { try { return JSON.parse(localStorage[key]) || {}; } catch { return {}; } };
+const typed = (values) => Object.entries(values).some(([k, v]) => !['introDetails', 'introTemplate'].includes(k) && String(v).trim());
 
 // New role when there is no id, otherwise the role's requirements.
-export default function RoleForm({ id, go, changed, saved }) {
+export default function RoleForm({ id, go, changed, saved, company }) {
   const embedded = !!id;
-  const [values, setValues] = useState(id ? null : {});
+  const draftKey = 'role-draft-' + (company?.id || '');
+  const [draft] = useState(() => (id ? {} : readDraft(draftKey)));
+  const [values, setValues] = useState(id ? null : draft.values || {});
+  const [preview, setPreview] = useState(false);
   const [templates, setTemplates] = useState([]);
   const [template, setTemplate] = useState('');
-  const touched = useRef(false); // once the manager edits the details to ask for, leave them alone
+  const touched = useRef(!!draft.touched); // once the manager edits the details to ask for, leave them alone
   const [status, setStatus] = useState('open');
   const [title, setTitle] = useState('');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const [filled, setFilled] = useState([]); // fields the uploaded document filled
-  const [note, setNote] = useState('');
+  const [note, setNote] = useState(draft.values ? 'Your unfinished draft is back. Use Clear to start again.' : '');
+
+  // saved as you type
+  useEffect(() => {
+    if (id) return;
+    try {
+      if (typed(values)) localStorage[draftKey] = JSON.stringify({ values, touched: touched.current });
+      else localStorage.removeItem(draftKey);
+    } catch { /* private browsing: no draft */ }
+  }, [id, draftKey, values]);
+  const clear = () => {
+    if (!window.confirm('Clear everything you entered?')) return;
+    touched.current = false;
+    setValues({}); setTemplate(''); setFilled([]); setNote(''); setError('');
+    window.scrollTo(0, 0);
+  };
 
   useEffect(() => {
     if (!id) return;
@@ -54,7 +77,7 @@ export default function RoleForm({ id, go, changed, saved }) {
   const save = () => {
     const { title: name = '', ...form } = values;
     if (id) return run(() => api('PUT', '/roles/' + id, { title: name, form }), saved);
-    return run(() => api('POST', '/roles', { title: name, form }), async (role) => { await changed(); go('role', role.id); });
+    return run(() => api('POST', '/roles', { title: name, form }), async (role) => { localStorage.removeItem(draftKey); await changed(); go('role', role.id); });
   };
   const toggle = () => run(() => api('PUT', '/roles/' + id, { status: status === 'open' ? 'closed' : 'open' }), saved);
   const remove = () => window.confirm('Delete this role and all its candidates?') && run(() => api('DELETE', '/roles/' + id), async () => { await changed(); go('roles'); });
@@ -135,9 +158,13 @@ export default function RoleForm({ id, go, changed, saved }) {
         <p className="err" role="alert">{error}</p>
         {id && <button className="d" onClick={remove} disabled={saving}>Delete role</button>}
         {id && <button onClick={toggle} disabled={saving}>{status === 'open' ? 'Close role' : 'Reopen role'}</button>}
+        {!id && <span className="hint grow">{typed(values) ? 'Draft saved in this browser.' : ''}</span>}
+        {!id && <button onClick={clear} disabled={saving}>Clear</button>}
+        {!id && <button onClick={() => setPreview(true)}>Preview</button>}
         {!id && <button onClick={() => go('roles')}>Cancel</button>}
         <button className="p" onClick={save} disabled={saving}>{id ? 'Save changes' : 'Create role'}</button>
       </div>
+      {preview && <RolePreview values={values} companyName={company?.name || ''} close={() => setPreview(false)} />}
     </>
   );
 }
