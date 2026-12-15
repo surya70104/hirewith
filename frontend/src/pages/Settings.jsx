@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { api } from '../api.js';
 import { PageHeader } from '../ui.jsx';
 
@@ -57,6 +57,29 @@ function Zoho({ me, saved }) {
   );
 }
 
+function Google() {
+  const [state, setState] = useState(null);
+  const load = () => api('GET', '/google/status').then(setState).catch(() => {});
+  useEffect(() => { load(); }, []);
+  if (!state) return null;
+  return (
+    <div className="card">
+      <h2>Google Calendar and Meet</h2>
+      {state.connected ? (
+        <>
+          <p className="ok">Connected as <b>{state.email}</b>. Interviews can be added to that calendar with a Meet link.</p>
+          <div className="actions-r"><button onClick={() => window.confirm('Disconnect Google? Events already made stay in your calendar.') && api('POST', '/google/disconnect', {}).then(load)}>Disconnect</button></div>
+        </>
+      ) : (
+        <>
+          <p className="hint">{state.available ? 'When you schedule an interview, Hirewith creates the event and Meet link and invites the candidate.' : 'Not switched on yet: the server needs the Google keys (HIRING_GOOGLE_CLIENT_ID and HIRING_GOOGLE_CLIENT_SECRET).'}</p>
+          {state.available && <div className="actions-r"><a className="btn p" href="/api/google/auth/start">Connect Google</a></div>}
+        </>
+      )}
+    </div>
+  );
+}
+
 export default function Settings({ me, go, saved }) {
   const s = me.company.settings || {};
   const [form, setForm] = useState({ fromEmail: s.fromEmail || '', resendKey: s.resendKey || '', waToken: s.waToken || '', waPhoneId: s.waPhoneId || '', waTemplate: s.waTemplate || '', waTemplateLang: s.waTemplateLang || 'en' });
@@ -93,6 +116,7 @@ export default function Settings({ me, go, saved }) {
         <p className={tested.ok ? 'ok' : 'err'} role="status">{tested.text}</p>
         <div className="actions-r"><button className="p" onClick={test}>Send test WhatsApp</button></div>
       </div>
+      <Google />
       <Zoho key={s.zohoFrom || 'off'} me={me} saved={saved} />
     </>
   );

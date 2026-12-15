@@ -226,4 +226,12 @@ class RoleTemplate(Base):
     ts: Mapped[str] = mapped_column(String(30))
     data: Mapped[dict] = mapped_column(JSON)
 
+class GoogleAccount(Base):
+    """A company's permission to add interview events to a Google calendar."""
+
+    __tablename__ = "google_accounts"
+    company_id: Mapped[str] = mapped_column(ForeignKey("companies.id", ondelete="CASCADE"), primary_key=True)
+    refresh_token: Mapped[str] = mapped_column(String(2000))
+    email: Mapped[str] = mapped_column(String(254))
+
 Base.metadata.create_all(engine)

@@ -11,6 +11,7 @@ from .company import save_settings, settings_of
 from .vault import unseal
 from .times import IST, in_ist, parse_time
 from .candidates import for_company
+from . import google
 from .core import new_id, now
 from .db import Candidate, Company, CompanySettings, Question, Role, Task
 from .deps import ApiError, BASE_URL, database, public_name, signed_in
@@ -100,9 +101,11 @@ def one_interview(row, interview_id: str) -> dict:
 def add_interview(candidate_id: str, body: dict, co: Company = Depends(signed_in), db=Depends(database)):
     row, role = own(db, co, candidate_id)
     iv = {"id": new_id("i_"), **clean_interview(body, {}), "createdAt": now(), "by": co.email}
+    # the Meet link and invite, when the recruiter left the box ticked
+    problem = google.sync(db, co, role, row.data, iv, create=True) if body.get("calendar") is True else ""
     change(row, f"Interview {iv['status']}: {in_ist(iv['at'])} ({iv['mode']})", interviews=[*row.data.get("interviews", []), iv])
     db.commit()
-    return {**for_company(row, role, co), "interview": iv}
+    return {**for_company(row, role, co), "interview": {**iv, "googleError": problem}}
 
 
 @router.put("/api/candidates/{candidate_id}/interviews/{interview_id}", tags=["Interviews"])
@@ -110,16 +113,18 @@ def update_interview(candidate_id: str, interview_id: str, body: dict, co: Compa
     row, role = own(db, co, candidate_id)
     old = one_interview(row, interview_id)
     iv = {**old, **clean_interview(body, old), "updatedAt": now()}
+    moved = any(iv.get(k) != old.get(k) for k in ("at", "mode", "link")) or "cancelled" in (iv["status"], old.get("status"))
+    problem = google.sync(db, co, role, row.data, iv) if moved else ""
     change(row, f"Interview updated: {iv['status']}" + (f", rated {iv['rating']}/5" if iv["rating"] else ""),
            interviews=[iv if x["id"] == interview_id else x for x in row.data["interviews"]])
     db.commit()
-    return {**for_company(row, role, co), "interview": iv}
+    return {**for_company(row, role, co), "interview": {**iv, "googleError": problem}}
 
 
 @router.delete("/api/candidates/{candidate_id}/interviews/{interview_id}", tags=["Interviews"])
 def delete_interview(candidate_id: str, interview_id: str, co: Company = Depends(signed_in), db=Depends(database)):
     row, role = own(db, co, candidate_id)
-    one_interview(row, interview_id)
+    google.remove(db, co, one_interview(row, interview_id))
     change(row, interviews=[x for x in row.data["interviews"] if x["id"] != interview_id])
     db.commit()
     return for_company(row, role, co)

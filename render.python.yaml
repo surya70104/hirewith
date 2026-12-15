@@ -35,3 +35,7 @@ services:
         sync: false          # CRM leads from sign-ups and access requests; leave empty to keep it off
       - key: OAK_VEERA_API_KEY
         sync: false
+      - key: HIRING_GOOGLE_CLIENT_ID
+        sync: false
+      - key: HIRING_GOOGLE_CLIENT_SECRET
+        sync: false

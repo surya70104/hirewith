@@ -7,7 +7,7 @@ from pathlib import Path
 os.environ["DATABASE_URL"] = os.environ.get("TEST_DATABASE_URL") or f"sqlite:///{(Path(tempfile.mkdtemp()) / 't.db').as_posix()}"
 os.environ["HIRING_INVITE"] = "inv"
 # never the real keys from backend/.env: an empty value here is not overwritten by it
-for name in ("HIRING_LI_CLIENT_ID", "HIRING_LI_CLIENT_SECRET", "HIRING_SECRET_KEY", "HIRING_ADMIN_KEY", "HIRING_WA_TOKEN", "HIRING_WA_PHONE_ID",
+for name in ("HIRING_LI_CLIENT_ID", "HIRING_LI_CLIENT_SECRET", "HIRING_GOOGLE_CLIENT_ID", "HIRING_GOOGLE_CLIENT_SECRET", "HIRING_SECRET_KEY", "HIRING_ADMIN_KEY", "HIRING_WA_TOKEN", "HIRING_WA_PHONE_ID",
              "HIRING_WA_ALERT_TO", "OAK_VEERA_URL", "OAK_VEERA_API_KEY"):
     os.environ[name] = ""
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))

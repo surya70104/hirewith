@@ -34,6 +34,13 @@ function Workspace() {
     window.history.replaceState(window.history.state, '', window.location.pathname);
     window.alert(result === 'connected' ? 'LinkedIn is connected. Open a role, go to Post & Share and click Post.' : 'LinkedIn was not connected. Please try again.');
   }, []);
+  // and from Google's
+  useEffect(() => {
+    const result = new URLSearchParams(window.location.search).get('google');
+    if (!result) return;
+    window.history.replaceState(window.history.state, '', window.location.pathname);
+    window.alert(result === 'connected' ? 'Google is connected. Schedule an interview and leave the Google Calendar box ticked.' : 'Google was not connected. Please try again, and allow calendar access.');
+  }, []);
   const [me, setMe] = useState(undefined); // undefined while loading, null when signed out
   const [view, setView] = useState(() => {
     if (window.history.state?.view) return window.history.state.view; // the page was reloaded

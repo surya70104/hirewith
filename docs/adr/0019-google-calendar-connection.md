@@ -1,0 +1,20 @@
+# 0019: Google Calendar connection
+
+- Status: Proposed (needs the owner's approval)
+- Date: 2026-12-15
+- Decided by: team
+
+## Context
+Meet links were added by hand. The owner asked for them to be created automatically.
+
+## Decision
+- Ask Google only for `calendar.events` and the account's email address.
+- Keep the refresh token encrypted (ADR-0018). The connection belongs to the company account.
+- Invite a candidate only when they agreed to be contacted and the recruiter leaves the box ticked.
+- Never put the office address in an event (ADR-0015).
+
+## Consequences
+While the Google app is in testing, only listed test users can connect and the permission ends after 7 days. Public use needs Google's verification.
+
+## Alternatives considered
+A prefilled Google Calendar link (still available): no keys, but the Meet link is added by hand.

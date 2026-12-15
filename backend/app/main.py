@@ -11,7 +11,7 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import delete, select
 
-from . import admin, applicants, candidates, extras, messaging, scheduling, sharing, sourcing
+from . import admin, applicants, candidates, extras, google, messaging, scheduling, sharing, sourcing
 from .company import settings_of
 from .core import (DEFAULT_INTRO, DEFAULT_JOURNEY, FORM_KEYS, PLANS, check_password, hash_password, new_id, now,
                    slugify, suggest_intro_details, token_hash)
@@ -347,6 +347,7 @@ app.include_router(scheduling.router)
 app.include_router(sourcing.router)
 app.include_router(admin.router)
 app.include_router(extras.router)
+app.include_router(google.router)
 # Windows may not know these; browsers refuse module scripts served as plain text
 mimetypes.add_type("text/javascript", ".js")
 mimetypes.add_type("text/javascript", ".mjs")

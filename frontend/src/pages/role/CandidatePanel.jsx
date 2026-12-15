@@ -1,5 +1,5 @@
 // The details panel of the review screen.
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { api } from '../../api.js';
 import { IntroButton, LiPill, ProfileLink, SrcPill, VPill, ago, copy, fmtPhone, openTab } from './common.jsx';
 
@@ -67,6 +67,10 @@ export default function CandidatePanel({ c, role, me, desk, reload, keyword, clo
   const [sent, setSent] = useState('');
   const [error, setError] = useState('');
   const [deskError, setDeskError] = useState('');
+  const [google, setGoogle] = useState(false); // is a Google calendar connected
+  const [invite, setInvite] = useState(true);
+  const [googleNote, setGoogleNote] = useState('');
+  useEffect(() => { api('GET', '/google/status').then((r) => setGoogle(r.connected && r.available)).catch(() => {}); }, []);
 
   const run = async (action) => {
     setError('');
@@ -168,8 +172,12 @@ export default function CandidatePanel({ c, role, me, desk, reload, keyword, clo
           <label htmlFor="ivm">Mode</label><select id="ivm" {...bind('mode')}><option value="online">Online</option><option value="in-person">In person</option></select>
           <label htmlFor="ivl">Meeting link (Google Meet, etc.)</label><input id="ivl" placeholder="https://meet.google.com/..." {...bind('link')} />
           <label htmlFor="ivw">Interviewer</label><input id="ivw" {...bind('interviewer')} />
-          <button className="p" onClick={() => run(() => post('/interviews', { ...meeting, link: meeting.link.trim(), interviewer: meeting.interviewer.trim(), at: meeting.at ? new Date(meeting.at).toISOString() : '' }))}>Save interview</button>
-          <p className="hint">Then use Interviews → WhatsApp to send the time and link, or Calendar to create the Google Meet invite.</p>
+          {google && <label className="check"><input type="checkbox" checked={invite} onChange={(e) => setInvite(e.target.checked)} /> Add to Google Calendar with a Meet link{c.email && c.outreachOk ? ' and email the invite' : ''}</label>}
+          <button className="p" onClick={() => { setGoogleNote(''); run(async () => {
+            const reply = await post('/interviews', { ...meeting, link: meeting.link.trim(), interviewer: meeting.interviewer.trim(), at: meeting.at ? new Date(meeting.at).toISOString() : '', calendar: google && invite });
+            setGoogleNote(reply.interview.googleError || (reply.interview.googleEventId ? 'Added to Google Calendar.' : ''));
+          }); }}>Save interview</button>
+          <p className="hint" role="status">{googleNote || (google ? 'Untick the box to save without telling anyone.' : 'Then use Interviews → WhatsApp to send the time and link, or Calendar to create the Google Meet invite.')}</p>
         </details>
       </section>
       <section>
