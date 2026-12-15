@@ -61,3 +61,38 @@ def test_connect_create_update_and_cancel(monkeypatch):
     assert "not enabled" in failed["googleError"] and failed["id"]  # saved all the same
     assert company.post("/api/google/disconnect").json() == {"ok": True}
     assert not company.get("/api/google/status").json()["connected"]
+
+
+def test_send_interview_details_by_gmail(monkeypatch):
+    company, _ = account()
+    monkeypatch.setenv("HIRING_GOOGLE_CLIENT_ID", "id")
+    monkeypatch.setenv("HIRING_GOOGLE_CLIENT_SECRET", "secret")
+    scope = {"value": google.SCOPE}
+    posts = []
+
+    def post(url, **kw):
+        posts.append((url, kw.get("json")))
+        if url == google.TOKEN:
+            return Reply(body={"refresh_token": "rt", "access_token": "at", "scope": scope["value"]})
+        return Reply(body={"id": "msg1"})
+
+    monkeypatch.setattr(google.httpx, "post", post)
+    monkeypatch.setattr(google.httpx, "get", lambda url, **kw: Reply(body={"email": "hr@co.test"}))
+    state = parse_qs(urlsplit(company.get("/api/google/auth/start", follow_redirects=False).headers["location"]).query)["state"][0]
+    company.get(f"/api/google/callback?state={state}&code=x", follow_redirects=False)
+
+    person = applicant(company, role_for(company))
+    url = f"/api/candidates/{person['id']}/interviews"
+    iv = company.post(url, json={"at": "2030-01-03T05:30:00Z", "link": "https://meet.example.test/x"}).json()["interview"]
+
+    both = company.post(f"{url}/{iv['id']}/send", json={"channels": ["email", "whatsapp"]}).json()
+    assert both["email"] == {"status": "sent"} and both["whatsapp"]["status"] == "manual"
+    assert any("/gmail/v1/users/me/messages/send" in u for u, _ in posts)
+    assert any(m["status"] == "sent" and m["note"] == "via Gmail" for m in company.get("/api/outbox").json())
+
+    only = company.post(f"{url}/{iv['id']}/send", json={"channels": ["whatsapp"]}).json()
+    assert "email" not in only and only["whatsapp"]["status"] == "manual"
+
+    scope["value"] = "openid email https://www.googleapis.com/auth/calendar.events"  # connected before Gmail was asked for
+    old = company.post(f"{url}/{iv['id']}/send", json={"channels": ["email"]}).json()
+    assert old["email"]["status"] == "manual" and old["email"]["reconnect"] is True

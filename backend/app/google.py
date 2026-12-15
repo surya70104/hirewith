@@ -1,11 +1,13 @@
-"""Google Calendar: interview events with a Meet link (FEAT-032, ADR-0019).
+"""Google Calendar events with a Meet link, and email sent from the company's own Gmail (FEAT-032, ADR-0019).
 
 Off until the OAuth client ID and secret are set. A Google problem never stops an interview being saved.
 """
+import base64
 import os
 import secrets
 import time
 from datetime import timedelta
+from email.message import EmailMessage
 from urllib.parse import urlencode
 
 import httpx
@@ -21,7 +23,7 @@ router = APIRouter()
 AUTH = os.environ.get("HIRING_GOOGLE_AUTH", "https://accounts.google.com/o/oauth2/v2/auth")
 TOKEN = os.environ.get("HIRING_GOOGLE_TOKEN", "https://oauth2.googleapis.com/token")
 API = os.environ.get("HIRING_GOOGLE_API", "https://www.googleapis.com")
-SCOPE = "openid email https://www.googleapis.com/auth/calendar.events"
+SCOPE = "openid email https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/gmail.send"
 CALLBACK = f"{BASE_URL}/api/google/callback"
 states: dict[str, tuple[str, float]] = {}  # one-time sign-in states, ten minutes each
 
@@ -103,7 +105,8 @@ def disconnect(co: Company = Depends(signed_in), db=Depends(database)):
     return {"ok": True}
 
 
-def access_token(db, account: GoogleAccount) -> str:
+def access_grant(db, account: GoogleAccount) -> tuple[str, str]:
+    """A fresh access token, and the permissions the person gave."""
     reply = httpx.post(TOKEN, timeout=20, data={"grant_type": "refresh_token", "refresh_token": unseal(account.refresh_token),
                                                 "client_id": client_id(), "client_secret": client_secret()})
     data = _json(reply)
@@ -112,7 +115,29 @@ def access_token(db, account: GoogleAccount) -> str:
         raise ValueError("Google access has ended. Connect Google again")
     if reply.status_code != 200 or not data.get("access_token"):
         raise ValueError("Google did not accept the connection")
-    return data["access_token"]
+    return data["access_token"], str(data.get("scope", ""))
+
+
+def access_token(db, account: GoogleAccount) -> str:
+    return access_grant(db, account)[0]
+
+
+def gmail_send(db, co: Company, to: str, subject: str, text: str) -> str:
+    """"sent", or "not-allowed" when Google was connected before sending email was asked for."""
+    account = db.get(GoogleAccount, co.id)
+    if not (ready() and account):
+        return "not-connected"
+    token, scope = access_grant(db, account)
+    if "gmail.send" not in scope:
+        return "not-allowed"
+    mail = EmailMessage()
+    mail["To"], mail["Subject"] = to, subject
+    mail.set_content(text)
+    reply = httpx.post(f"{API}/gmail/v1/users/me/messages/send", headers={"Authorization": "Bearer " + token}, timeout=30,
+                       json={"raw": base64.urlsafe_b64encode(mail.as_bytes()).decode()})
+    if reply.status_code >= 300:
+        raise ValueError("Gmail: " + str((_json(reply).get("error") or {}).get("message") or reply.status_code)[:200])
+    return "sent"
 
 
 def event_body(co: Company, role, c: dict, iv: dict) -> dict:

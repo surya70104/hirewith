@@ -38,3 +38,4 @@ dialog.preview::backdrop{background:rgba(15,23,42,.45)}
 .preview-job h2{margin:0 0 6px;font-size:26px}.preview-job h3{margin:22px 0 8px;font-size:17px}.preview-job ul{margin:0;padding-left:20px}.preview-job pre{white-space:pre-wrap;font:inherit;margin:0}
 .sticky-bar{flex-wrap:wrap}
 .ph button.back{display:inline-block;margin-bottom:8px;padding:5px 12px;font-size:13px}
+.sendbox{display:flex;flex-direction:column;gap:8px;margin:6px 0;padding:12px}.sendbox .check{margin:0}.sendbox button{align-self:flex-start}

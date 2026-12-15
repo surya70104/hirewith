@@ -71,6 +71,7 @@ export default function CandidatePanel({ c, role, me, desk, reload, keyword, clo
   const [invite, setInvite] = useState(true);
   const [googleNote, setGoogleNote] = useState('');
   const [sentFor, setSentFor] = useState(null); // what the last Send did, for one interview
+  const [choosing, setChoosing] = useState(null); // the interview whose Send box is open, and the channels ticked
   const [justSaved, setJustSaved] = useState(''); // the interview just saved, so its link can be sent on WhatsApp
   useEffect(() => { api('GET', '/google/status').then((r) => setGoogle(r.connected && r.available)).catch(() => {}); }, []);
 
@@ -174,20 +175,30 @@ export default function CandidatePanel({ c, role, me, desk, reload, keyword, clo
                 run(() => api('DELETE', `/candidates/${c.id}/interviews/${iv.id}`));
               }}>Delete</button>
               {['scheduled', 'tbd', 'rescheduled'].includes(iv.status) && (
-                <button className="n p" title="Send the time and link to the candidate by email and WhatsApp" onClick={async () => {
-                  setError('');
-                  try { setSentFor({ id: iv.id, ...(await post(`/interviews/${iv.id}/send`, {})) }); await reload(); } catch (e) { setError(e.message); }
-                }}>Send</button>
+                <button className="n p" title="Choose how to send the time and link to the candidate" onClick={() => { setSentFor(null); setChoosing(choosing?.id === iv.id ? null : { id: iv.id, email: !!c.email, whatsapp: !!c.waNumber }); }}>Send</button>
               )}
             </div>
+            {choosing?.id === iv.id && (
+              <div className="card sendbox">
+                <b>Send the time and link by</b>
+                {[['whatsapp', 'WhatsApp', c.waNumber, 'no valid number'], ['email', 'Email', c.email, 'no email on file']].map(([key, label, ok, why]) => (
+                  <label key={key} className="check"><input type="checkbox" disabled={!ok} checked={!!choosing[key]} onChange={(e) => setChoosing({ ...choosing, [key]: e.target.checked })} /> {label}{ok ? '' : ` (${why})`}</label>
+                ))}
+                <button className="p" disabled={!choosing.email && !choosing.whatsapp} onClick={async () => {
+                  setError('');
+                  const channels = ['email', 'whatsapp'].filter((k) => choosing[k]);
+                  try { setSentFor({ id: iv.id, ...(await post(`/interviews/${iv.id}/send`, { channels })) }); setChoosing(null); await reload(); } catch (e) { setError(e.message); }
+                }}>Send now</button>
+              </div>
+            )}
             {sentFor?.id === iv.id && (
               <div className="hint">
-                {[['email', 'Email', 'Open your email'], ['whatsapp', 'WhatsApp', 'Open WhatsApp']].map(([key, label, open]) => {
+                {[['email', 'Email', 'Open your email'], ['whatsapp', 'WhatsApp', 'Open WhatsApp']].filter(([key]) => sentFor[key]).map(([key, label, open]) => {
                   const r = sentFor[key];
                   const note = { sent: 'sent ✓', failed: 'failed (see Messages)', 'no-email': 'no email on file', 'no-number': 'no valid number' }[r.status];
                   return (
                     <div key={key}>{label}: {note || (
-                      <a href={r.url} target="_blank" rel="noopener noreferrer" onClick={() => { if (c.outreachOk) post('/message', { manual: key, text: sentFor.text }).then(reload).catch(() => {}); }}>{open}, message ready: press send there</a>
+                      <>{r.reconnect && 'To send email by itself, connect Google again in Messaging settings and allow sending email. For now: '}                      <a href={r.url} target="_blank" rel="noopener noreferrer" onClick={() => { if (c.outreachOk) post('/message', { manual: key, text: sentFor.text }).then(reload).catch(() => {}); }}>{open}, message ready: press send there</a></>
                     )}</div>
                   );
                 })}

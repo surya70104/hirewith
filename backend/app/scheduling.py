@@ -11,11 +11,13 @@ from .company import save_settings, settings_of
 from .vault import unseal
 from .times import IST, in_ist, parse_time
 from .candidates import for_company
+import httpx
+
 from . import google
 from .core import new_id, now
 from .db import Candidate, Company, CompanySettings, Question, Role, Task
 from .deps import ApiError, BASE_URL, database, plan_of, public_name, signed_in
-from .journey import change, first_name, send_message, wa_number
+from .journey import change, first_name, record_message, send_message, wa_number
 from .messaging import can_email
 from .models import Body
 
@@ -139,7 +141,7 @@ def message_for(candidate_id: str, interview_id: str, co: Company = Depends(sign
 
 
 @router.post("/api/candidates/{candidate_id}/interviews/{interview_id}/send", tags=["Interviews"])
-def send_details(candidate_id: str, interview_id: str, co: Company = Depends(signed_in), db=Depends(database)):
+def send_details(candidate_id: str, interview_id: str, body: dict | None = None, co: Company = Depends(signed_in), db=Depends(database)):
     """Tells the candidate the time and link by email and WhatsApp.
 
     Each channel is sent for real when it is connected. Otherwise the reply carries a link that opens the
@@ -151,15 +153,31 @@ def send_details(candidate_id: str, interview_id: str, co: Company = Depends(sig
     if not c.get("outreachOk"):
         raise ApiError(403, "approve outreach for this candidate first (sourced profiles need your approval)")
     text, subject, s = interview_message(role, c, iv, co), f"Interview for {role.title}", settings_of(db, co.id)
+    wanted = (body or {}).get("channels") or ["email", "whatsapp"]
     out = {"text": text}
-    if not c.get("email"):
+    gmail = ""
+    if "email" in wanted and c.get("email") and not can_email(s):
+        try:  # the company's own Gmail, when Google was connected with permission to send
+            gmail = google.gmail_send(db, co, c["email"], subject, text)
+        except (ValueError, httpx.HTTPError) as exc:
+            gmail = "failed"
+            record_message(db, co, row, "email", c["email"], subject, text, "failed", str(exc)[:200])
+        if gmail == "sent":
+            record_message(db, co, row, "email", c["email"], subject, text, "sent", "via Gmail")
+    if "email" not in wanted:
+        pass
+    elif not c.get("email"):
         out["email"] = {"status": "no-email"}
     elif can_email(s):
         out["email"] = {"status": send_message(db, co, row, "email", c["email"], subject, text)}
-    else:
-        out["email"] = {"status": "manual", "url": f"mailto:{quote(c['email'])}?subject={quote(subject)}&body={quote(text)}"}
+    elif gmail in ("sent", "failed"):
+        out["email"] = {"status": gmail}
+    else:  # not connected, or connected before Gmail was asked for
+        out["email"] = {"status": "manual", "url": f"mailto:{quote(c['email'])}?subject={quote(subject)}&body={quote(text)}", "reconnect": gmail == "not-allowed"}
     number = wa_number(c.get("phone"))
-    if not number:
+    if "whatsapp" not in wanted:
+        pass
+    elif not number:
         out["whatsapp"] = {"status": "no-number"}
     elif plan_of(co)["whatsapp"] and s.get("waToken") and s.get("waPhoneId") and s.get("waInterviewTemplate"):
         details = f"{in_ist(iv.get('at'))}, " + (f"online: {iv['link']}" if iv.get("link") else iv.get("mode", "online"))
@@ -167,7 +185,7 @@ def send_details(candidate_id: str, interview_id: str, co: Company = Depends(sig
         out["whatsapp"] = {"status": send_message(db, co, row, "whatsapp", c["phone"], subject, text, values, s["waInterviewTemplate"])}
     else:
         out["whatsapp"] = {"status": "manual", "url": f"https://wa.me/{number}?text={quote(text)}"}
-    change(row, "Interview details sent: email " + out["email"]["status"] + ", WhatsApp " + out["whatsapp"]["status"])
+    change(row, "Interview details: " + ", ".join(f"{k} {out[k]['status']}" for k in ("email", "whatsapp") if k in out))
     db.commit()
     return out
 
