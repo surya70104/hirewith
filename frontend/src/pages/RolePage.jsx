@@ -70,7 +70,7 @@ export default function RolePage({ id, me, start, go, changed }) {
       {tab === 'portals' && <Share role={role} people={candidates} activity={activity} applyUrl={applyUrl} reload={reload} />}
       {tab === 'sourcing' && <Sourcing key={version} role={role} reload={reload} />}
       {tab === 'import' && <Import role={role} reload={reload} />}
-      {tab === 'requirements' && <RoleForm key={version} id={id} go={go} changed={changed} saved={saved} />}
+      {tab === 'requirements' && <RoleForm key={version} id={id} go={go} changed={changed} saved={saved} company={me.company} />}
       {tab === 'journey' && <Journey role={role} reload={reload} />}
       {tab === 'outbox' && <Messages people={candidates} />}
       {review !== null && <Review role={role} people={candidates} me={me} desk={desk} view={view} setView={setView} reload={reload} start={review} close={() => setReview(null)} />}

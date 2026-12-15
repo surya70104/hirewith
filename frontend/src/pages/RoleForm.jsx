@@ -21,6 +21,7 @@ export default function RoleForm({ id, go, changed, saved, company }) {
   const touched = useRef(!!draft.touched); // once the manager edits the details to ask for, leave them alone
   const [status, setStatus] = useState('open');
   const [title, setTitle] = useState('');
+  const [journey, setJourney] = useState(undefined);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const [filled, setFilled] = useState([]); // fields the uploaded document filled
@@ -35,16 +36,17 @@ export default function RoleForm({ id, go, changed, saved, company }) {
     } catch { /* private browsing: no draft */ }
   }, [id, draftKey, values]);
   const clear = () => {
-    if (!window.confirm('Clear everything you entered?')) return;
+    if (!window.confirm(id ? 'Clear every field? Nothing is saved until you press Save changes.' : 'Clear everything you entered?')) return;
     touched.current = false;
-    setValues({}); setTemplate(''); setFilled([]); setNote(''); setError('');
+    setValues({}); setTemplate(''); setFilled([]); setError('');
+    setNote(id ? 'Form cleared, nothing saved yet. Reload the page or switch tabs to get the saved details back.' : '');
     window.scrollTo(0, 0);
   };
 
   useEffect(() => {
     if (!id) return;
     api('GET', '/roles/' + id)
-      .then(({ role }) => { setValues({ ...role.form, title: role.title }); setTitle(role.title); setStatus(role.status); })
+      .then(({ role }) => { setValues({ ...role.form, title: role.title }); setTitle(role.title); setStatus(role.status); setJourney(role.journey); })
       .catch((e) => setError(e.message));
   }, [id]);
 
@@ -76,6 +78,8 @@ export default function RoleForm({ id, go, changed, saved, company }) {
   };
   const save = () => {
     const { title: name = '', ...form } = values;
+    // a cleared form must not be saved over the role by one stray click
+    if (id && !name.trim()) return setError('Give the job a title before saving.');
     if (id) return run(() => api('PUT', '/roles/' + id, { title: name, form }), saved);
     return run(() => api('POST', '/roles', { title: name, form }), async (role) => { localStorage.removeItem(draftKey); await changed(); go('role', role.id); });
   };
@@ -159,12 +163,12 @@ export default function RoleForm({ id, go, changed, saved, company }) {
         {id && <button className="d" onClick={remove} disabled={saving}>Delete role</button>}
         {id && <button onClick={toggle} disabled={saving}>{status === 'open' ? 'Close role' : 'Reopen role'}</button>}
         {!id && <span className="hint grow">{typed(values) ? 'Draft saved in this browser.' : ''}</span>}
-        {!id && <button onClick={clear} disabled={saving}>Clear</button>}
-        {!id && <button onClick={() => setPreview(true)}>Preview</button>}
+        <button onClick={clear} disabled={saving}>Clear</button>
+        <button onClick={() => setPreview(true)}>Preview</button>
         {!id && <button onClick={() => go('roles')}>Cancel</button>}
         <button className="p" onClick={save} disabled={saving}>{id ? 'Save changes' : 'Create role'}</button>
       </div>
-      {preview && <RolePreview values={values} companyName={company?.name || ''} close={() => setPreview(false)} />}
+      {preview && <RolePreview values={values} companyName={company?.name || ''} journey={journey} close={() => setPreview(false)} />}
     </>
   );
 }

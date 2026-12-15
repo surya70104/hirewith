@@ -13,9 +13,8 @@ function fullPhone(code, typed) {
   return code + ' ' + p.replace(/^0+/, '').replace(new RegExp('^' + code.slice(1) + '(?=\\d{10}$)'), '');
 }
 
-export default function Apply({ slug, preview }) {
-  const [loaded, setRole] = useState(undefined);
-  const role = preview || loaded;
+export default function Apply({ slug }) {
+  const [role, setRole] = useState(undefined);
   const [form, setForm] = useState({ name: '', email: '', code: '+91', phone: '', link: '', title: '', notice: 'Immediate (0 days)', years: '', location: '', skills: '', about: '', consent: false });
   const [answers, setAnswers] = useState([]);
   const [file, setFile] = useState(null);
@@ -23,7 +22,7 @@ export default function Apply({ slug, preview }) {
   const [sending, setSending] = useState(false);
   const [done, setDone] = useState(null);
 
-  useEffect(() => { if (slug) api('GET', '/public/role/' + slug).then(setRole).catch(() => setRole(null)); }, [slug]);
+  useEffect(() => { api('GET', '/public/role/' + slug).then(setRole).catch(() => setRole(null)); }, [slug]);
 
   if (role === undefined) return <PublicPage>Loading…</PublicPage>;
   if (role === null) return <PublicPage>This role is not open.</PublicPage>;
@@ -32,7 +31,6 @@ export default function Apply({ slug, preview }) {
 
   const submit = async (e) => {
     e.preventDefault();
-    if (preview) return undefined;
     setError('');
     const link = form.link.trim();
     if (!form.name.trim()) return setError('Please enter your full name.');
@@ -73,7 +71,7 @@ export default function Apply({ slug, preview }) {
     );
   }
   return (
-    <PublicPage bare={!!preview}>
+    <PublicPage>
       <h2>{role.title}</h2>
       <p className="m">{role.company} · {role.location} {role.workMode}</p>
       <pre>{role.description}</pre>
@@ -84,7 +82,6 @@ export default function Apply({ slug, preview }) {
         </details>
       )}
       <form onSubmit={submit} noValidate>
-        <fieldset className="plain" disabled={!!preview}>
         <label htmlFor="name">Full name *</label><input autoComplete="name" {...bind('name')} />
         <label htmlFor="email">Email *</label><input type="email" autoComplete="email" {...bind('email')} />
         <label htmlFor="phone">WhatsApp / phone</label>
@@ -116,7 +113,6 @@ export default function Apply({ slug, preview }) {
         </label>
         <p className="err" role="alert">{error}</p>
         <button className="p wide" disabled={sending}>{sending ? 'Submitting…' : 'Submit application'}</button>
-        </fieldset>
       </form>
     </PublicPage>
   );
