@@ -187,7 +187,15 @@ export default function CandidatePanel({ c, role, me, desk, reload, keyword, clo
                 <button className="p" disabled={!choosing.email && !choosing.whatsapp} onClick={async () => {
                   setError('');
                   const channels = ['email', 'whatsapp'].filter((k) => choosing[k]);
-                  try { setSentFor({ id: iv.id, ...(await post(`/interviews/${iv.id}/send`, { channels })) }); setChoosing(null); await reload(); } catch (e) { setError(e.message); }
+                  try {
+                    const reply = await post(`/interviews/${iv.id}/send`, { channels });
+                    // WhatsApp opens by itself with the message written; the recruiter only presses send there
+                    const opened = reply.whatsapp?.status === 'manual' && !!window.open(reply.whatsapp.url, '_blank', 'noopener');
+                    if (opened && c.outreachOk) post('/message', { manual: 'whatsapp', text: reply.text }).catch(() => {});
+                    setSentFor({ id: iv.id, opened, ...reply });
+                    setChoosing(null);
+                    await reload();
+                  } catch (e) { setError(e.message); }
                 }}>Send now</button>
               </div>
             )}
@@ -195,7 +203,7 @@ export default function CandidatePanel({ c, role, me, desk, reload, keyword, clo
               <div className="hint">
                 {[['email', 'Email', 'Open your email'], ['whatsapp', 'WhatsApp', 'Open WhatsApp']].filter(([key]) => sentFor[key]).map(([key, label, open]) => {
                   const r = sentFor[key];
-                  const note = { sent: 'sent ✓', failed: 'failed (see Messages)', 'no-email': 'no email on file', 'no-number': 'no valid number' }[r.status];
+                  const note = (key === 'whatsapp' && sentFor.opened && r.status === 'manual' ? 'opened, press send in WhatsApp' : null) || { sent: 'sent ✓', failed: 'failed (see Messages)', 'no-email': 'no email on file', 'no-number': 'no valid number' }[r.status];
                   return (
                     <div key={key}>{label}: {note || (
                       <>{r.reconnect && 'To send email by itself, connect Google again in Messaging settings and allow sending email. For now: '}                      <a href={r.url} target="_blank" rel="noopener noreferrer" onClick={() => { if (c.outreachOk) post('/message', { manual: key, text: sentFor.text }).then(reload).catch(() => {}); }}>{open}, message ready: press send there</a></>
@@ -212,7 +220,7 @@ export default function CandidatePanel({ c, role, me, desk, reload, keyword, clo
           <label htmlFor="ivm">Mode</label><select id="ivm" {...bind('mode')}><option value="online">Online</option><option value="in-person">In person</option></select>
           <label htmlFor="ivl">Meeting link (Google Meet, etc.)</label><input id="ivl" placeholder="https://meet.google.com/..." {...bind('link')} />
           <label htmlFor="ivw">Interviewer</label><input id="ivw" {...bind('interviewer')} />
-          {google && <label className="check"><input type="checkbox" checked={invite} onChange={(e) => setInvite(e.target.checked)} /> Add to Google Calendar with a Meet link{c.email && c.outreachOk ? ' and email the invite' : ''}</label>}
+          {google && <label className="check"><input type="checkbox" checked={invite} onChange={(e) => setInvite(e.target.checked)} /> Add to Google Calendar with a Meet link</label>}
           <button className="p" onClick={() => { setGoogleNote(''); run(async () => {
             const reply = await post('/interviews', { ...meeting, link: meeting.link.trim(), interviewer: meeting.interviewer.trim(), at: meeting.at ? new Date(meeting.at).toISOString() : '', calendar: google && invite });
             setGoogleNote(reply.interview.googleError || (reply.interview.googleEventId ? 'Added to Google Calendar.' : ''));
@@ -227,7 +235,7 @@ export default function CandidatePanel({ c, role, me, desk, reload, keyword, clo
               setJustSaved('');
             }}>Send the link on WhatsApp</button>
           )}
-          <p className="hint" role="status">{googleNote || (google ? 'Untick the box to save without telling anyone.' : 'Then use Interviews → WhatsApp to send the time and link, or Calendar to create the Google Meet invite.')}</p>
+          <p className="hint" role="status">{googleNote || (google ? 'Nobody is told until you click Send.' : 'Then use Interviews → WhatsApp to send the time and link, or Calendar to create the Google Meet invite.')}</p>
         </details>
       </section>
       <section>

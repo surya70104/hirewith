@@ -49,7 +49,7 @@ def test_connect_create_update_and_cancel(monkeypatch):
     made = company.post(url, json={"at": "2030-01-03T05:30:00Z", "calendar": True}).json()["interview"]
     assert made["link"] == "https://meet.google.com/abc-defg-hij" and made["googleEventId"] == "ev1" and not made.get("googleError")
     method, _, body = calls[-1]
-    assert method == "POST" and body["attendees"] == [{"email": "asha@example.test"}] and body["conferenceData"]
+    assert method == "POST" and "attendees" not in body and body["conferenceData"]  # nobody is told yet
 
     company.put(f"{url}/{made['id']}", json={"at": "2030-01-04T05:30:00Z"})
     assert calls[-1][0] == "PATCH" and calls[-1][1].endswith("/events/ev1") and "conferenceData" not in calls[-1][2]

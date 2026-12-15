@@ -149,15 +149,13 @@ def event_body(co: Company, role, c: dict, iv: dict) -> dict:
         "start": {"dateTime": start.isoformat()}, "end": {"dateTime": (start + timedelta(minutes=45)).isoformat()},
         "location": (iv.get("link") or "Online") if iv.get("mode") == "online" else "In person",
     }
-    if c.get("email") and c.get("outreachOk"):
-        body["attendees"] = [{"email": c["email"]}]
-    return body
+    return body  # no attendees: the candidate is told only when the recruiter clicks Send
 
 
 def events(db, account: GoogleAccount, method: str, event_id: str = "", **params):
     headers = {"Authorization": "Bearer " + access_token(db, account)}
     url = f"{API}/calendar/v3/calendars/primary/events" + (f"/{event_id}" if event_id else "")
-    query = {"sendUpdates": "all", "conferenceDataVersion": 1}
+    query = {"sendUpdates": "none", "conferenceDataVersion": 1}
     reply = httpx.request(method, url, headers=headers, params=query, timeout=30, **params)
     if reply.status_code >= 300 and not (method == "DELETE" and reply.status_code in (404, 410)):
         raise ValueError("Google Calendar: " + str((_json(reply).get("error") or {}).get("message") or reply.status_code)[:200])

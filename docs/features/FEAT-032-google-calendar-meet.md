@@ -5,8 +5,8 @@
 
 ## Outcome
 - A company clicks **Connect Google** (Messaging settings) and gives permission on Google's page.
-- When an interview is scheduled with the box ticked, the event is created in that Google calendar. An online interview without a link gets a **Meet link**, and the candidate is invited by email.
-- Changing the time updates the event; cancelling or deleting the interview removes it. Google emails the candidate about both.
+- When an interview is scheduled with the box ticked, the event is created in that Google calendar. An online interview without a link gets a **Meet link**. Nobody is told: the candidate hears only when the recruiter clicks **Send** and ticks email (from the company's Gmail) or WhatsApp.
+- Changing the time updates the event; cancelling or deleting the interview removes it.
 - If Google fails, the interview is still saved and the reason is shown.
 
 ## Set up once

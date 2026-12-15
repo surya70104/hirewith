@@ -10,7 +10,7 @@ Meet links were added by hand. The owner asked for them to be created automatica
 ## Decision
 - Ask Google only for `calendar.events`, `gmail.send` (so interview details can go from the company's own Gmail, only when the recruiter clicks Send now) and the account's email address.
 - Keep the refresh token encrypted (ADR-0018). The connection belongs to the company account.
-- Invite a candidate only when they agreed to be contacted and the recruiter leaves the box ticked.
+- Add no attendee to an event: the candidate is told only when the recruiter clicks Send, and only if they agreed to be contacted.
 - Never put the office address in an event (ADR-0015).
 
 ## Consequences
