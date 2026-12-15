@@ -45,12 +45,12 @@ def record_message(db, co: Company, row, channel: str, to: str, subject: str, bo
         "subject": subject, "body": body, "ts": ts, "status": status, "note": note}))
 
 
-def send_message(db, co: Company, row, channel: str, to: str, subject: str, body: str, values: list[str] | None = None) -> str:
+def send_message(db, co: Company, row, channel: str, to: str, subject: str, body: str, values: list[str] | None = None, template: str = "") -> str:
     """Sends when a provider is connected; otherwise the message waits in the outbox for the recruiter."""
     if channel == "whatsapp" and not plan_of(co)["whatsapp"]:
         status, note = "skipped", "WhatsApp needs a paid plan"
     else:
-        status, note = deliver(co.id, settings_of(db, co.id), channel, to, subject, body, values)
+        status, note = deliver(co.id, settings_of(db, co.id), channel, to, subject, body, values, template)
         if channel == "whatsapp" and note.startswith("template "):
             body = f"[{note}] " + " | ".join(values or [])  # record what was really sent
     record_message(db, co, row, channel, to, subject, body, status, note)

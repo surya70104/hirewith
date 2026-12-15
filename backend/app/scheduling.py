@@ -14,8 +14,9 @@ from .candidates import for_company
 from . import google
 from .core import new_id, now
 from .db import Candidate, Company, CompanySettings, Question, Role, Task
-from .deps import ApiError, BASE_URL, database, public_name, signed_in
-from .journey import change, first_name, wa_number
+from .deps import ApiError, BASE_URL, database, plan_of, public_name, signed_in
+from .journey import change, first_name, send_message, wa_number
+from .messaging import can_email
 from .models import Body
 
 router = APIRouter()
@@ -135,6 +136,40 @@ def message_for(candidate_id: str, interview_id: str, co: Company = Depends(sign
     row, role = own(db, co, candidate_id)
     iv = one_interview(row, interview_id)
     return {"text": interview_message(role, row.data, iv, co), "gcal": google_link(role, row.data, iv)}
+
+
+@router.post("/api/candidates/{candidate_id}/interviews/{interview_id}/send", tags=["Interviews"])
+def send_details(candidate_id: str, interview_id: str, co: Company = Depends(signed_in), db=Depends(database)):
+    """Tells the candidate the time and link by email and WhatsApp.
+
+    Each channel is sent for real when it is connected. Otherwise the reply carries a link that opens the
+    recruiter's own app with the message ready, so the recruiter only presses send there.
+    """
+    row, role = own(db, co, candidate_id)
+    iv = one_interview(row, interview_id)
+    c = row.data
+    if not c.get("outreachOk"):
+        raise ApiError(403, "approve outreach for this candidate first (sourced profiles need your approval)")
+    text, subject, s = interview_message(role, c, iv, co), f"Interview for {role.title}", settings_of(db, co.id)
+    out = {"text": text}
+    if not c.get("email"):
+        out["email"] = {"status": "no-email"}
+    elif can_email(s):
+        out["email"] = {"status": send_message(db, co, row, "email", c["email"], subject, text)}
+    else:
+        out["email"] = {"status": "manual", "url": f"mailto:{quote(c['email'])}?subject={quote(subject)}&body={quote(text)}"}
+    number = wa_number(c.get("phone"))
+    if not number:
+        out["whatsapp"] = {"status": "no-number"}
+    elif plan_of(co)["whatsapp"] and s.get("waToken") and s.get("waPhoneId") and s.get("waInterviewTemplate"):
+        details = f"{in_ist(iv.get('at'))}, " + (f"online: {iv['link']}" if iv.get("link") else iv.get("mode", "online"))
+        values = [first_name(c), role.title, details, f"{BASE_URL}/c/{c.get('token', '')}"]
+        out["whatsapp"] = {"status": send_message(db, co, row, "whatsapp", c["phone"], subject, text, values, s["waInterviewTemplate"])}
+    else:
+        out["whatsapp"] = {"status": "manual", "url": f"https://wa.me/{number}?text={quote(text)}"}
+    change(row, "Interview details sent: email " + out["email"]["status"] + ", WhatsApp " + out["whatsapp"]["status"])
+    db.commit()
+    return out
 
 
 @router.get("/api/interviews", tags=["Interviews"])

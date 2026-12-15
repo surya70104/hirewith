@@ -91,7 +91,7 @@ def can_email(s: dict) -> bool:
     return zoho_ready(s) or bool(s.get("resendKey") and s.get("fromEmail"))
 
 
-def deliver(company_id: str, s: dict, channel: str, to: str, subject: str, body: str, values: list[str] | None = None) -> tuple[str, str]:
+def deliver(company_id: str, s: dict, channel: str, to: str, subject: str, body: str, values: list[str] | None = None, template: str = "") -> tuple[str, str]:
     """(status, note). Never raises: a failed send is recorded, not lost."""
     try:
         if channel == "email" and zoho_ready(s):
@@ -103,7 +103,7 @@ def deliver(company_id: str, s: dict, channel: str, to: str, subject: str, body:
             return ("sent", "") if reply.status_code < 300 else ("failed", reply.text[:200])
         if channel == "whatsapp" and s.get("waToken") and s.get("waPhoneId"):
             # an automatic message uses the approved template when one is set; typed text goes as typed
-            template = s.get("waTemplate") if values else ""
+            template = (template or s.get("waTemplate")) if values else ""
             message = template_message(template, s.get("waTemplateLang") or "en", values) if template else {"type": "text", "text": {"body": body}}
             reply = company_post(s, to, message)
             return ("sent", f"template {template}" if template else "") if reply.status_code < 300 else ("failed", reply.text[:200])
@@ -154,6 +154,7 @@ class Keys(Body):
     waPhoneId: str | None = None
     waTemplate: str | None = None
     waTemplateLang: str | None = None
+    waInterviewTemplate: str | None = None
 
 
 class ZohoSetup(Body):

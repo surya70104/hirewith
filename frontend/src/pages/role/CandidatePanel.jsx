@@ -70,6 +70,7 @@ export default function CandidatePanel({ c, role, me, desk, reload, keyword, clo
   const [google, setGoogle] = useState(false); // is a Google calendar connected
   const [invite, setInvite] = useState(true);
   const [googleNote, setGoogleNote] = useState('');
+  const [sentFor, setSentFor] = useState(null); // what the last Send did, for one interview
   const [justSaved, setJustSaved] = useState(''); // the interview just saved, so its link can be sent on WhatsApp
   useEffect(() => { api('GET', '/google/status').then((r) => setGoogle(r.connected && r.available)).catch(() => {}); }, []);
 
@@ -162,10 +163,33 @@ export default function CandidatePanel({ c, role, me, desk, reload, keyword, clo
       <section>
         <h4>Interviews</h4>
         {(c.interviews || []).map((iv) => (
-          <p key={iv.id} className="hint">
-            {iv.at ? new Date(iv.at).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : 'Time to be confirmed'} · {iv.mode}
-            {iv.link && <> · <a href={iv.link} target="_blank" rel="noopener noreferrer">link</a></>} · {iv.status}{iv.rating ? ` · ${iv.rating}/5` : ''}
-          </p>
+          <div key={iv.id}>
+            <div className="row">
+              <span className="hint grow">
+                {iv.at ? new Date(iv.at).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : 'Time to be confirmed'} · {iv.mode}
+                {iv.link && <> · <a href={iv.link} target="_blank" rel="noopener noreferrer">link</a></>} · {iv.status}{iv.rating ? ` · ${iv.rating}/5` : ''}
+              </span>
+              {['scheduled', 'tbd', 'rescheduled'].includes(iv.status) && (
+                <button className="n p" title="Send the time and link to the candidate by email and WhatsApp" onClick={async () => {
+                  setError('');
+                  try { setSentFor({ id: iv.id, ...(await post(`/interviews/${iv.id}/send`, {})) }); await reload(); } catch (e) { setError(e.message); }
+                }}>Send</button>
+              )}
+            </div>
+            {sentFor?.id === iv.id && (
+              <div className="hint">
+                {[['email', 'Email', 'Open your email'], ['whatsapp', 'WhatsApp', 'Open WhatsApp']].map(([key, label, open]) => {
+                  const r = sentFor[key];
+                  const note = { sent: 'sent ✓', failed: 'failed (see Messages)', 'no-email': 'no email on file', 'no-number': 'no valid number' }[r.status];
+                  return (
+                    <div key={key}>{label}: {note || (
+                      <a href={r.url} target="_blank" rel="noopener noreferrer" onClick={() => { if (c.outreachOk) post('/message', { manual: key, text: sentFor.text }).then(reload).catch(() => {}); }}>{open}, message ready: press send there</a>
+                    )}</div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
         ))}
         <details>
           <summary>Schedule interview</summary>

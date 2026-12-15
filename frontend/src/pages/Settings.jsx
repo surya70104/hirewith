@@ -82,7 +82,7 @@ function Google() {
 
 export default function Settings({ me, go, saved }) {
   const s = me.company.settings || {};
-  const [form, setForm] = useState({ fromEmail: s.fromEmail || '', resendKey: s.resendKey || '', waToken: s.waToken || '', waPhoneId: s.waPhoneId || '', waTemplate: s.waTemplate || '', waTemplateLang: s.waTemplateLang || 'en' });
+  const [form, setForm] = useState({ fromEmail: s.fromEmail || '', resendKey: s.resendKey || '', waToken: s.waToken || '', waPhoneId: s.waPhoneId || '', waTemplate: s.waTemplate || '', waInterviewTemplate: s.waInterviewTemplate || '', waTemplateLang: s.waTemplateLang || 'en' });
   const [testTo, setTestTo] = useState('');
   const [tested, setTested] = useState({ text: '', ok: true });
   const [message, setMessage] = useState({ text: '', ok: true });
@@ -104,7 +104,7 @@ export default function Settings({ me, go, saved }) {
         <div className="grid g2" style={{ rowGap: 0 }}>
           {field('fromEmail', 's1', 'From email (verified in Resend)')}{field('resendKey', 's2', 'Resend API key')}
           {field('waToken', 's3', 'WhatsApp access token')}{field('waPhoneId', 's4', 'WhatsApp phone number ID')}
-          {field('waTemplate', 's5', 'Template name for automatic messages (optional)')}{field('waTemplateLang', 's6', 'Template language code')}
+          {field('waTemplate', 's5', 'Template name for automatic messages (optional)')}{field('waInterviewTemplate', 's7', 'Template name for interview invites (optional)')}{field('waTemplateLang', 's6', 'Template language code')}
         </div>
         <p className={message.ok ? 'ok' : 'err'} role="status">{message.text}</p>
         <div className="actions-r"><button onClick={() => go('roles')}>Back</button><button className="p" onClick={save}>Save changes</button></div>
