@@ -298,3 +298,5 @@ section.hero .in{max-width:900px}section.hero p{max-width:620px}
 @media (max-width:900px){.pv-hint{display:none}.pv-sel{min-width:140px}}
 @media (max-width:760px){.pv{height:300px}.pv-cursor{display:none}}
 @media (prefers-reduced-motion:reduce){.pv-cursor,.pv-move{transition:none}.pv-form,.pv-sendbox,.pv-ivline,.pv-menu{animation:none}}
+
+@media (max-width:760px){.pv-panel{display:none}}
