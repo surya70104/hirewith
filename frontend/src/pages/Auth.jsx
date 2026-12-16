@@ -42,6 +42,47 @@ const STEPS = [
   ['12', 'Your data stays yours', 'Repeat applicants are flagged, and everything can be downloaded or sent to Google Sheets whenever you want.'],
 ];
 
+// a drawn sample of the review screen (made-up people), so visitors see what they get
+const SAMPLE = [
+  ['AK', 'Asha Kumar', 'Python Developer · Hyderabad', 92, 'Shortlisted', 'hi'],
+  ['RM', 'Rohit Mehta', 'Python Developer · Pune', 84, 'Applied', 'hi'],
+  ['SP', 'Sneha Patil', 'Data Analyst · Remote', 77, 'Assignment', 'mid'],
+  ['VR', 'Vikram Reddy', 'Python Developer · Hyderabad', 63, 'Applied', 'mid'],
+  ['MS', 'Meera Shah', 'QA Engineer · Mumbai', 41, 'Applied', 'low'],
+];
+const JOURNEY = ['Applied', 'Shortlisted', 'Assignment', 'Interview', 'Offer'];
+
+function ProductPreview() {
+  return (
+    <div className="pv" role="img" aria-label="A sample of the Hirewith screen where applicants are reviewed. The names are made up.">
+      <div className="pv-frame" aria-hidden="true">
+        <div className="pv-bar"><span className="pv-dots"><i /><i /><i /></span><span className="pv-url">hirewith.whhoohh.com / Python Developer</span><span className="pv-tag">Sample data</span></div>
+        <div className="pv-body">
+          <div className="pv-list">
+            <div className="pv-lh"><b>Applicants</b><span>24</span></div>
+            {SAMPLE.map(([ini, name, sub, score, stage, tone], i) => (
+              <div key={name} className={'pv-row' + (i === 0 ? ' on' : '')}>
+                <span className="pv-av">{ini}</span>
+                <span className="pv-who"><b>{name}</b><small>{sub}</small></span>
+                <span className="pv-stage">{stage}</span>
+                <span className={'pv-score ' + tone}>{score}</span>
+              </div>
+            ))}
+          </div>
+          <div className="pv-panel">
+            <div className="pv-head"><div><h4>Asha Kumar</h4><small>Python Developer · Hyderabad · 3 yrs</small></div><span className="pv-big">92</span></div>
+            <div className="pv-pills"><span className="on">Shortlisted</span><span className="ok">Verified fit</span><span>Applied via Google Jobs</span></div>
+            <div className="pv-sec">Why this score</div>
+            <div className="pv-chips"><span>must-have 4/4</span><span>nice-to-have 2/3</span><span>location match</span><span>knowledge 85%</span></div>
+            <div className="pv-steps">{JOURNEY.map((j, i) => <span key={j} className={i < 2 ? 'done' : i === 2 ? 'now' : ''}><i />{j}</span>)}</div>
+            <div className="pv-iv"><b>Interview · tomorrow, 10:30 am</b><small>Google Meet link sent by email and WhatsApp. Reminders go a day and an hour before.</small></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // the steps as a loop with no start and no end: it drifts by itself, pauses when you touch it, and can be dragged or swiped
 function HowItWorks({ frozen }) {
   const track = useRef(null);
@@ -154,9 +195,16 @@ export default function Auth({ onSignedIn }) {
           <h1>Hire the right people, fast.<br />Pay when it works.</h1>
           <p>Define your hiring journey once. Hirewith publishes your role to Google Jobs and free portals, scores applicants, sends assignments, and messages candidates on email and WhatsApp, with consent.</p>
           <div className="cta"><a className="btn glow" href="#signup">{code ? 'Create your account' : 'Get started'} →</a><a className="btn soft" href="#pricing">See pricing</a></div>
+          <ul className="promise">{['Free to start', 'Pay only when a hire joins', 'Candidates apply with their consent', 'Use your own WhatsApp and email'].map((t) => <li key={t}><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg>{t}</li>)}</ul>
         </div>
+        <ProductPreview />
       </section>
       <HowItWorks frozen={!!box} />
+      <section className="closer" aria-label="Get started">
+        <h2>Ready to hire faster?</h2>
+        <p>Start free. Pay only when a hire joins.</p>
+        <div className="closer-btns"><a className="btn closer-main" href="#signup">Get started →</a><a className="btn closer-alt" href="#request">Request access</a><a className="btn closer-alt" href="#pricing">See pricing</a></div>
+      </section>
       {box && (
         <div className="modal" role="dialog" aria-modal="true" aria-label={{ signin: 'Sign in', signup: 'Sign up', request: 'Request access', pricing: 'Pricing' }[box]}>
           <div className="modal-back" onClick={close} />
