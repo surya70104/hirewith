@@ -64,13 +64,13 @@ export default function Auth({ onSignedIn }) {
   );
   return (
     <>
-      <header className="top"><a className="brand" href="/"><img src="/logo.svg" alt="" />Hirewith<small>by Whhoohh</small></a><span className="sp" /><a href="/#how">How it works</a><a href="/pricing">Pricing</a><a className="btn" href="/#auth">Sign in</a><a className="btn p" href="/#signup">Sign up</a><a className="btn" href="/#request">Request access</a></header>
+      <header className="top"><a className="brand" href="/"><img src="/logo.svg" alt="" />Hirewith<small>by Whhoohh</small></a><span className="sp" /><a href="/#how">How it works</a><a href="/pricing">Pricing</a><a className="btn tb tb-in" href="/#auth">Sign in</a><a className="btn tb tb-up" href="/#signup">Sign up</a><a className="btn tb tb-req" href="/#request"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3" /><path d="m4 8 8 5.5L20 8" /></svg>Request access</a></header>
       <section className="hero">
         <div className="in">
           <span className="tag">Hirewith by Whhoohh</span>
           <h1>Hire the right people, fast.<br />Pay when it works.</h1>
           <p>Define your hiring journey once. Hirewith publishes your role to Google Jobs and free portals, scores applicants, sends assignments, and messages candidates on email and WhatsApp, with consent.</p>
-          <div className="cta"><a className="btn p" href="#signup">{code ? 'Create your account' : 'Get started'} →</a><a className="btn" href="/pricing">See pricing</a></div>
+          <div className="cta"><a className="btn glow" href="#signup">{code ? 'Create your account' : 'Get started'} →</a><a className="btn soft" href="/pricing">See pricing</a></div>
         </div>
       </section>
       <div className="steps" id="how">
