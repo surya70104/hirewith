@@ -45,3 +45,13 @@ dialog.preview::backdrop{background:rgba(15,23,42,.45)}
 .conn{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--line)}.conn:first-of-type{border-top:0}.conn .grow{flex:1;min-width:0}.conn button{flex:0 0 auto}
 .dot{width:10px;height:10px;border-radius:50%;background:#c9ced6;flex:0 0 auto}.dot.on{background:#1a9a5a}
 .dupebox{background:#fff8e6;border-color:#f1d28a;padding:10px 14px;margin:10px 0}.dupebox b{display:block;margin-bottom:2px}
+
+.modal{position:fixed;inset:0;z-index:60;display:grid;place-items:center;padding:16px}
+.modal-back{position:absolute;inset:0;background:rgba(16,24,40,.5)}
+.modal-box{position:relative;width:100%;max-width:460px;max-height:92vh;overflow:auto;border-radius:14px;background:var(--white);box-shadow:0 24px 64px rgba(16,24,40,.35)}
+.modal-box.wide{max-width:860px}
+.modal-box>.card{margin:0;border:0;box-shadow:none}
+.modal-x{position:absolute;top:10px;right:12px;z-index:2;width:34px;height:34px;padding:0;border-radius:50%;border:0;background:transparent;font-size:26px;line-height:1;color:var(--mut);cursor:pointer}
+.modal-x:hover{background:var(--canvas);color:var(--ink)}
+.modal-box>.hint.swap{padding:0 24px 18px;margin:0}
+.modal-box .card>button{width:100%;margin-top:16px}.modal-box #request>button{width:auto}

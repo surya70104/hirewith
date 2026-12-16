@@ -1,5 +1,5 @@
-// The public front page: what Hirewith does, then one box at a time: sign in, sign up by invite, or "request access".
-// The address says which: /#signup, /#request, anything else is sign in. Invite links (/signup?code=) open sign up.
+// The public front page: what Hirewith does. Three buttons at the top (Sign in, Sign up, Request access) each open their form in a box.
+// The address says which: /#auth, /#signup, /#request. Invite links (/signup?code=) open sign up. No hash and no invite: no box.
 import { useEffect, useState } from 'react';
 import { api } from '../api.js';
 import { Legal } from './Pricing.jsx';
@@ -22,7 +22,8 @@ const boxFor = (code) => {
   const hash = window.location.hash;
   if (hash === '#request') return 'request';
   if (hash === '#signup') return 'signup';
-  return !hash && (code || window.location.pathname === '/signup') ? 'signup' : 'signin';
+  if (hash === '#auth') return 'signin';
+  return !hash && (code || window.location.pathname === '/signup') ? 'signup' : '';
 };
 
 export default function Auth({ onSignedIn }) {
@@ -36,10 +37,14 @@ export default function Auth({ onSignedIn }) {
     window.addEventListener('hashchange', change);
     return () => window.removeEventListener('hashchange', change);
   }, [code]);
-  // after choosing another box, bring it into view
+  useEffect(() => { if (window.location.hash === '#how') document.getElementById('how')?.scrollIntoView(); }, []);
+  const close = () => { window.history.replaceState(null, '', window.location.pathname); setErrors({}); setBox(''); };
   useEffect(() => {
-    if (window.location.hash === '#how') document.getElementById('how')?.scrollIntoView();
-    else if (window.location.hash) document.getElementById('auth')?.scrollIntoView();
+    if (!box) return undefined;
+    const onKey = (e) => e.key === 'Escape' && close();
+    document.addEventListener('keydown', onKey);
+    document.body.style.overflow = 'hidden'; // the page behind does not scroll
+    return () => { document.removeEventListener('keydown', onKey); document.body.style.overflow = ''; };
   }, [box]);
 
   const signIn = async () => {
@@ -59,13 +64,13 @@ export default function Auth({ onSignedIn }) {
   );
   return (
     <>
-      <header className="top"><a className="brand" href="/"><img src="/logo.svg" alt="" />Hirewith<small>by Whhoohh</small></a><span className="sp" /><a href="/#how">How it works</a><a href="/pricing">Pricing</a><a className="btn" href="/#auth">Sign in</a></header>
+      <header className="top"><a className="brand" href="/"><img src="/logo.svg" alt="" />Hirewith<small>by Whhoohh</small></a><span className="sp" /><a href="/#how">How it works</a><a href="/pricing">Pricing</a><a className="btn" href="/#auth">Sign in</a><a className="btn p" href="/#signup">Sign up</a><a className="btn" href="/#request">Request access</a></header>
       <section className="hero">
         <div className="in">
           <span className="tag">Hirewith by Whhoohh</span>
           <h1>Hire the right people, fast.<br />Pay when it works.</h1>
           <p>Define your hiring journey once. Hirewith publishes your role to Google Jobs and free portals, scores applicants, sends assignments, and messages candidates on email and WhatsApp, with consent.</p>
-          <div className="cta"><a className="btn p" href={code ? '#signup' : '#auth'}>{code ? 'Create your account' : 'Sign in or start free'} →</a><a className="btn" href="/pricing">See pricing</a></div>
+          <div className="cta"><a className="btn p" href="#signup">{code ? 'Create your account' : 'Get started'} →</a><a className="btn" href="/pricing">See pricing</a></div>
         </div>
       </section>
       <div className="steps" id="how">
@@ -76,12 +81,16 @@ export default function Auth({ onSignedIn }) {
             <div key={n} className="card"><span className="num">{n}</span><h3>{title}</h3><p className="hint">{text}</p></div>
         ))}
       </div>
-      <div className={'authbox' + (box === 'request' ? '' : ' one')} id="auth">
+      {box && (
+        <div className="modal" role="dialog" aria-modal="true" aria-label={box === 'signin' ? 'Sign in' : box === 'signup' ? 'Sign up' : 'Request access'}>
+          <div className="modal-back" onClick={close} />
+          <div className={'modal-box' + (box === 'request' ? ' wide' : '')} id="auth">
+            <button type="button" className="modal-x" aria-label="Close" onClick={close}>×</button>
         {box === 'signin' && (
           <div className="card" key="signin">
             <h2>Sign in</h2>
             <p className="hint">Access your hiring workspace</p>
-            {field(login, setLogin, 'email', 'le', 'Work email', signIn, { autoComplete: 'username', placeholder: 'name@company.com' })}
+            {field(login, setLogin, 'email', 'le', 'Work email', signIn, { autoComplete: 'username', placeholder: 'name@company.com', autoFocus: true })}
             <Password id="lp" label="Password" autoComplete="current-password" value={login.password} onChange={(password) => setLogin({ ...login, password })} onEnter={signIn} />
             <p className="err" role="alert">{errors.login}</p>
             <button className="ink" onClick={signIn}>Sign in</button>
@@ -92,7 +101,7 @@ export default function Auth({ onSignedIn }) {
           <div className="card" key="signup">
             <h2>Sign up</h2>
             <p className="hint">Set up your company workspace</p>
-            {field(join, setJoin, 'name', 'rn', 'Company name', create)}
+            {field(join, setJoin, 'name', 'rn', 'Company name', create, { autoFocus: true })}
             {field(join, setJoin, 'email', 're', 'Work email', create, { placeholder: 'you@company.com' })}
             <Password id="rp" label="Password (8+ characters)" autoComplete="new-password" value={join.password} onChange={(password) => setJoin({ ...join, password })} onEnter={create} />
             {field(join, setJoin, 'invite', 'ri', 'Invite code', create, { placeholder: 'hw-xxxxxxxxxxxx' })}
@@ -108,7 +117,9 @@ export default function Auth({ onSignedIn }) {
             <p className="hint swap">Already have an account? <a href="#auth">Sign in</a></p>
           </>
         )}
-      </div>
+          </div>
+        </div>
+      )}
       <Legal />
     </>
   );
