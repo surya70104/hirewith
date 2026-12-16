@@ -203,7 +203,7 @@ export default function Auth({ onSignedIn }) {
       <section className="closer" aria-label="Get started">
         <h2>Ready to hire faster?</h2>
         <p>Start free. Pay only when a hire joins.</p>
-        <div className="closer-btns"><a className="btn closer-main" href="#signup">Get started →</a><a className="btn closer-alt" href="#request">Request access</a><a className="btn closer-alt" href="#pricing">See pricing</a></div>
+        <div className="closer-btns"><a className="btn closer-main" href="#signup">Get started →</a></div>
       </section>
       {box && (
         <div className="modal" role="dialog" aria-modal="true" aria-label={{ signin: 'Sign in', signup: 'Sign up', request: 'Request access', pricing: 'Pricing' }[box]}>
