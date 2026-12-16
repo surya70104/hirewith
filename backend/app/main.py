@@ -181,7 +181,7 @@ def logout(request: Request, response: Response, db=Depends(database)):
 
 @app.get("/api/me", tags=["Accounts"])
 def me(co: Company = Depends(signed_in), db=Depends(database)):
-    return {"company": messaging.company_json(co, settings_of(db, co.id)), "base": BASE_URL, "usage": usage(db, co),
+    return {"company": messaging.company_json(co, settings_of(db, co.id)), "base": BASE_URL, "demo": os.environ.get("HIRING_DEMO") == "1", "usage": usage(db, co),
             "dailyCap": sourcing.daily_cap(db, co), "sentToday": sourcing.sent_today(db, co)}
 
 

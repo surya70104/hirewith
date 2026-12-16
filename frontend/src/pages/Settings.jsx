@@ -146,7 +146,7 @@ export default function Settings({ me, go, saved }) {
         <div className="actions-r"><button className="p" onClick={test}>Send test WhatsApp</button></div>
       </div>
       <Telegram key={s.telegramToken || 'none'} me={me} saved={saved} />
-      <Google local={/localhost|127\.0\.0\.1/.test(me.base || '')} />
+      <Google local={!me.demo && /localhost|127\.0\.0\.1/.test(me.base || '')} />
       <Zoho key={s.zohoFrom || 'off'} me={me} saved={saved} />
     </>
   );

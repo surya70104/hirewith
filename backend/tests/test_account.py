@@ -51,6 +51,13 @@ def test_profile_and_logo():
     assert TestClient(app).get(f"/api/public/logo/{company.get('/api/me').json()['company']['id']}").status_code == 404
 
 
+def test_demo_flag_is_off_unless_asked_for(monkeypatch):
+    company, _ = account()
+    assert company.get("/api/me").json()["demo"] is False
+    monkeypatch.setenv("HIRING_DEMO", "1")
+    assert company.get("/api/me").json()["demo"] is True
+
+
 def test_sessions_list_and_sign_out():
     company, email = account()
     phone = TestClient(app, headers={"user-agent": "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36"})
