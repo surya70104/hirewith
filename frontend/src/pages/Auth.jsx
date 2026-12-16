@@ -42,7 +42,8 @@ const STEPS = [
   ['12', 'Your data stays yours', 'Repeat applicants are flagged, and everything can be downloaded or sent to Google Sheets whenever you want.'],
 ];
 
-// a drawn, moving sample of the review screen (made-up people): a new applicant arrives, is scored, moves through the stages and gets messages
+// a drawn "screen recording" from the company's side (made-up people): a pointer opens an applicant, moves them through the stages,
+// books the interview with a Meet link and sends it. Every click is a real control of the review screen.
 const OTHERS = [
   ['RM', 'Rohit Mehta', 'Python Developer · Pune', 84, 'Applied', 'hi'],
   ['SP', 'Sneha Patil', 'Data Analyst · Remote', 77, 'Assignment', 'mid'],
@@ -50,31 +51,54 @@ const OTHERS = [
   ['MS', 'Meera Shah', 'QA Engineer · Mumbai', 41, 'Applied', 'low'],
 ];
 const JOURNEY = ['Applied', 'Shortlisted', 'Assignment', 'Interview', 'Offer', 'Hired'];
-const CHIPS = ['must-have 4/4', 'nice-to-have 2/3', 'location match', 'knowledge 85%'];
+const CHIPS = ['must-have 4/4', 'location match', 'knowledge 85%'];
 const TOASTS = {
+  new: ['New applicant', 'Asha Kumar · scored 92'],
   short: ['Shortlisted message sent', 'By email and WhatsApp'],
-  assign: ['Assignment sent', 'A link to the questions'],
+  interview: ['Interview message sent', 'By email and WhatsApp'],
   invite: ['Interview link sent', 'Google Meet, by email and WhatsApp'],
   offer: ['Offer message sent', 'By email'],
   hired: ['Candidate hired', 'Moved to the Hired stage'],
 };
-// when each thing happens, in milliseconds; then it starts again
-const TIMELINE = [
-  [0, { phase: 0, toast: null }], [700, { phase: 1 }], [2700, { phase: 2 }],
-  [4600, { phase: 3, toast: 'short' }], [6200, { toast: null }],
-  [6500, { phase: 4, toast: 'assign' }], [8100, { toast: null }],
-  [8400, { phase: 5, toast: 'invite' }], [10000, { toast: null }],
-  [10500, { phase: 6, toast: 'offer' }], [12100, { toast: null }],
-  [12600, { phase: 7, toast: 'hired' }], [14400, { toast: null }],
-  [16400, { phase: 8 }], [17400, {}],
+const REST = { show: false, x: 520, y: 380, down: false };
+const START = { row: false, open: false, stage: 'Applied', pick: 'Applied', menu: false, iv: 0, toast: null, fade: false, cursor: REST };
+const FINAL = { ...START, row: true, open: true, stage: 'Hired', pick: 'Hired', iv: 4 };
+// choose a stage in the menu, then press Move
+const chooseStage = (t, name, after) => [
+  [t, 'move', '.pv-sel'], [t + 500, 'click', { menu: true }],
+  [t + 900, 'move', `.pv-opt[data-o="${name}"]`], [t + 1300, 'click', { pick: name, menu: false }],
+  [t + 1600, 'move', '.pv-move'], [t + 2000, 'click', after],
 ];
-const STAGE_AT = ['Applied', 'Applied', 'Applied', 'Shortlisted', 'Assignment', 'Interview', 'Offer', 'Hired', 'Hired'];
+// [when in ms, what, detail]: set a state, move the pointer to something, or click
+const TIMELINE = [
+  [0, 'set', START], [600, 'set', { row: true, toast: 'new' }], [2300, 'set', { toast: null }],
+  [2500, 'move', '.pv-new'], [3200, 'click', { open: true }],
+  ...chooseStage(4000, 'Shortlisted', { stage: 'Shortlisted', toast: 'short' }), [7900, 'set', { toast: null }],
+  ...chooseStage(8100, 'Interview', { stage: 'Interview', toast: 'interview' }), [11500, 'set', { toast: null }],
+  [11700, 'move', '.pv-sched'], [12200, 'click', { iv: 1 }],
+  [13000, 'move', '.pv-save'], [13500, 'click', { iv: 2 }],
+  [14200, 'move', '.pv-send'], [14700, 'click', { iv: 3 }],
+  [15400, 'move', '.pv-sendnow'], [15900, 'click', { iv: 4, toast: 'invite' }], [17600, 'set', { toast: null }],
+  ...chooseStage(17800, 'Offer', { stage: 'Offer', toast: 'offer' }), [21300, 'set', { toast: null }],
+  ...chooseStage(21500, 'Hired', { stage: 'Hired', toast: 'hired' }),
+  [25200, 'set', { toast: null }], [25300, 'hide'], [27000, 'set', { fade: true }], [28000, 'end'],
+];
+
+// where the middle of an element is, measured inside the frame (not affected by the frame's tilt)
+const place = (el, frame) => {
+  let x = 0;
+  let y = 0;
+  for (let n = el; n && n !== frame; n = n.offsetParent) { x += n.offsetLeft; y += n.offsetTop; }
+  return { x: x + el.offsetWidth / 2, y: y + el.offsetHeight / 2 };
+};
+const Check = () => <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg>;
 
 function ProductPreview({ frozen }) {
   const calm = typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const box = useRef(null);
+  const frame = useRef(null);
   const [seen, setSeen] = useState(true);
-  const [now, setNow] = useState(calm ? { phase: 7, toast: null } : { phase: 0, toast: null });
+  const [now, setNow] = useState(calm ? FINAL : START);
   const [score, setScore] = useState(calm ? 92 : 0);
   useEffect(() => {
     const el = box.current;
@@ -86,43 +110,49 @@ function ProductPreview({ frozen }) {
   useEffect(() => {
     if (calm || frozen || !seen) return undefined;
     const timers = [];
+    const later = (fn, ms) => timers.push(setTimeout(fn, ms));
     const play = () => {
-      TIMELINE.forEach(([at, patch], i) => timers.push(setTimeout(() => {
-        setNow((cur) => ({ ...cur, ...patch }));
-        if (i === TIMELINE.length - 1) play(); // the end: begin again
-      }, at)));
+      TIMELINE.forEach(([at, kind, arg]) => later(() => {
+        if (kind === 'set') setNow((cur) => ({ ...cur, ...arg }));
+        else if (kind === 'hide') setNow((cur) => ({ ...cur, cursor: { ...cur.cursor, show: false } }));
+        else if (kind === 'move') {
+          const el = frame.current?.querySelector(arg);
+          if (el) { const { x, y } = place(el, frame.current); setNow((cur) => ({ ...cur, cursor: { show: true, x, y, down: false } })); }
+        } else if (kind === 'click') {
+          setNow((cur) => ({ ...cur, cursor: { ...cur.cursor, down: true } }));
+          later(() => setNow((cur) => ({ ...cur, ...arg, cursor: { ...cur.cursor, down: false } })), 170);
+        } else if (kind === 'end') play();
+      }, at));
     };
     play();
     return () => timers.forEach(clearTimeout);
   }, [calm, frozen, seen]);
-  // the score counts up while the new applicant is being looked at
+  // the score counts up when the applicant arrives
   useEffect(() => {
     if (calm) return undefined;
-    if (now.phase === 0) { setScore(0); return undefined; }
-    if (now.phase !== 1) { setScore(92); return undefined; }
+    if (!now.row) { setScore(0); return undefined; }
     const tick = setInterval(() => setScore((n) => (n >= 92 ? 92 : n + 4)), 40);
     return () => clearInterval(tick);
-  }, [now.phase, calm]);
+  }, [now.row, calm]);
 
-  const { phase, toast } = now;
-  const stage = STAGE_AT[phase];
+  const { stage, pick, menu, iv, toast, cursor: c } = now;
+  const rowIn = now.row && !now.fade;
+  const panelOn = now.open && rowIn;
   const at = JOURNEY.indexOf(stage);
-  const rowIn = phase >= 1 && phase < 8;
-  const shown = rowIn;
   const hired = stage === 'Hired';
   const note = toast && TOASTS[toast];
   return (
-    <div className="pv" ref={box} role="img" aria-label="A sample of the Hirewith screen where applicants are reviewed. The names are made up.">
-      <div className="pv-frame" aria-hidden="true">
+    <div className="pv" ref={box} role="img" aria-label="A sample of the Hirewith screen where a company reviews an applicant, moves them through the stages and sends the interview link. The names are made up.">
+      <div className="pv-frame" ref={frame} aria-hidden="true">
         <div className="pv-bar"><span className="pv-dots"><i /><i /><i /></span><span className="pv-url">hirewith.whhoohh.com / Python Developer</span><span className="pv-tag">Sample data</span></div>
         <div className="pv-body">
           <div className="pv-list">
             <div className="pv-lh"><b>Applicants</b><span>{rowIn ? 25 : 24}</span></div>
-            <div className={'pv-row on pv-new' + (rowIn ? ' in' : '')}>
+            <div className={'pv-row pv-new' + (panelOn ? ' on' : '') + (rowIn ? ' in' : '')}>
               <span className="pv-av">AK</span>
-              <span className="pv-who"><b>Asha Kumar {phase <= 2 && <em className="pv-fresh">New</em>}</b><small>Python Developer · Hyderabad</small></span>
+              <span className="pv-who"><b>Asha Kumar {!now.open && <em className="pv-fresh">New</em>}</b><small>Python Developer · Hyderabad</small></span>
               <span className={'pv-stage' + (hired ? ' hired' : '')}>{stage}</span>
-              <span className={'pv-score hi'}>{score}</span>
+              <span className="pv-score hi">{score}</span>
             </div>
             {OTHERS.map(([ini, name, sub, sc, st, tone]) => (
               <div key={name} className="pv-row">
@@ -133,16 +163,43 @@ function ProductPreview({ frozen }) {
               </div>
             ))}
           </div>
-          <div className={'pv-panel' + (shown ? ' show' : '')}>
+          <div className={'pv-panel' + (panelOn ? ' show' : '')}>
             <div className="pv-head"><div><h4>Asha Kumar</h4><small>Python Developer · Hyderabad · 3 yrs</small></div><span className="pv-big">{score}</span></div>
-            <div className="pv-pills"><span className={'on' + (hired ? ' hired' : '')}>{stage}</span>{phase >= 2 && <span className="ok pop">Verified fit</span>}<span>Applied via Google Jobs</span></div>
-            <div className="pv-sec">Why this score</div>
-            <div className="pv-chips">{CHIPS.map((c, i) => <span key={c} className={phase >= 2 ? 'pop' : 'wait'} style={{ animationDelay: `${i * 260}ms` }}>{c}</span>)}</div>
+            <div className="pv-chips">{CHIPS.map((x, i) => <span key={x} className={panelOn ? 'pop' : 'wait'} style={{ animationDelay: `${i * 200}ms` }}>{x}</span>)}</div>
             <div className="pv-steps">{JOURNEY.map((j, i) => <span key={j} className={i < at || (hired && i === at) ? 'done' : i === at ? 'now' : ''}><i />{j}</span>)}</div>
-            <div className={'pv-iv' + (phase >= 5 ? ' show' : '')}><b>Interview · tomorrow, 10:30 am</b><small>Google Meet link sent by email and WhatsApp. Reminders go a day and an hour before.</small></div>
+            <div className="pv-act">
+              <div className="pv-selwrap">
+                <div className="pv-sel"><small>Stage</small><b>{pick}</b><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6" /></svg></div>
+                {menu && <div className="pv-menu">{JOURNEY.map((j) => <div key={j} className={'pv-opt' + (j === pick ? ' cur' : '')} data-o={j}>{j}</div>)}</div>}
+              </div>
+              <div className={'pv-move' + (pick !== stage ? ' ready' : '')}>Move</div>
+              <span className="pv-hint">{pick !== stage ? 'Moving sends that stage\u2019s message.' : ''}</span>
+            </div>
+            <div className="pv-ivarea">
+              {iv === 0 && <div className="pv-sched">+ Schedule interview</div>}
+              {iv === 1 && (
+                <div className="pv-form">
+                  <div className="pv-f2"><span>Date and time<b>Tomorrow · 10:30 am</b></span><span>Mode<b>Online</b></span></div>
+                  <div className="pv-ck"><i className="on"><Check /></i>Add to Google Calendar with a Meet link</div>
+                  <div className="pv-save">Save interview</div>
+                </div>
+              )}
+              {iv === 2 && <div className="pv-ivline"><span><b>Interview · tomorrow, 10:30 am</b><small>Google Meet link created</small></span><div className="pv-send">Send</div></div>}
+              {iv === 3 && (
+                <div className="pv-sendbox">
+                  <b>Send the time and link by</b>
+                  <div className="pv-checks"><div className="pv-ck"><i className="on"><Check /></i>WhatsApp</div><div className="pv-ck"><i className="on"><Check /></i>Email</div></div>
+                  <div className="pv-sendnow">Send now</div>
+                </div>
+              )}
+              {iv === 4 && <div className="pv-ivline done"><span><b>Interview · tomorrow, 10:30 am</b><small>Sent by email and WhatsApp · reminders a day and an hour before</small></span><span className="pv-sent"><Check /> Sent</span></div>}
+            </div>
           </div>
         </div>
         <div className={'pv-toast' + (note ? ' show' : '')}><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg><span><b>{note ? note[0] : ''}</b><small>{note ? note[1] : ''}</small></span></div>
+        <div className={'pv-cursor' + (c.show ? ' on' : '') + (c.down ? ' down' : '')} style={{ transform: `translate(${c.x}px, ${c.y}px)` }}>
+          <svg viewBox="0 0 24 24" width="22" height="22"><path d="M5 3l14 8-6 2 4 7-3 1.5-4-7-5 4z" fill="#0B1220" stroke="#fff" strokeWidth="1.6" strokeLinejoin="round" /></svg>
+        </div>
       </div>
     </div>
   );
