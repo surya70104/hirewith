@@ -301,7 +301,7 @@ function SiteFooter() {
           <p>The hiring workspace that scores your applicants, messages them with their consent, and books the interviews. Free to start.</p>
         </div>
         <nav aria-label="Company"><h4>Company</h4><a href="https://www.whhoohh.com">Whhoohh Path LLP</a><a href="https://www.whhoohh.com/contact">Contact</a><a href="https://social.whhoohh.com">Whhoohh Social</a></nav>
-        <nav aria-label="Legal"><h4>Legal</h4><a href="https://www.whhoohh.com/legal/privacy">Privacy</a><a href="https://www.whhoohh.com/legal/terms">Terms</a><a href="https://www.whhoohh.com/legal/refunds">Refunds</a></nav>
+        <nav aria-label="Legal"><h4>Legal</h4><a href="/privacy">Privacy</a><a href="https://www.whhoohh.com/legal/terms">Terms</a><a href="https://www.whhoohh.com/legal/refunds">Refunds</a></nav>
       </div>
       <div className="foot-bar"><span>© {year} Whhoohh Path LLP. Hirewith is a product of Whhoohh Path LLP.</span><span>Candidate data is processed only for the hiring you start, with consent.</span></div>
     </footer>

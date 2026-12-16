@@ -11,7 +11,7 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import delete, select
 
-from . import account, admin, duplicates, reminders, applicants, candidates, exporting, extras, google, messaging, scheduling, sharing, sourcing, telegram
+from . import account, admin, duplicates, legal, reminders, applicants, candidates, exporting, extras, google, messaging, scheduling, sharing, sourcing, telegram
 from .company import settings_of
 from .core import (DEFAULT_INTRO, DEFAULT_JOURNEY, FORM_KEYS, PLANS, check_password, hash_password, new_id, now,
                    slugify, suggest_intro_details, token_hash)
@@ -357,6 +357,7 @@ def start_reminders() -> None:
     reminders.start()  # checks every five minutes for interviews that are close
 
 app.include_router(exporting.router)
+app.include_router(legal.router)
 # Windows may not know these; browsers refuse module scripts served as plain text
 mimetypes.add_type("text/javascript", ".js")
 mimetypes.add_type("text/javascript", ".mjs")
