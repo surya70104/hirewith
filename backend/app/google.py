@@ -27,6 +27,7 @@ SCOPE = "openid email https://www.googleapis.com/auth/calendar.events https://ww
 SHEETS = os.environ.get("HIRING_GOOGLE_SHEETS_API", "https://sheets.googleapis.com")
 CALLBACK = f"{BASE_URL}/api/google/callback"
 states: dict[str, tuple[str, float]] = {}  # one-time sign-in states, ten minutes each
+grants: dict[str, tuple[str, str, float]] = {}  # company -> access token, its permissions, valid until
 
 
 def client_id() -> str:
@@ -79,6 +80,7 @@ def connect(db, co: Company, code: str) -> None:
     who = _json(httpx.get(f"{API}/oauth2/v3/userinfo", headers={"Authorization": "Bearer " + str(access)}, timeout=20))
     account = db.get(GoogleAccount, co.id) or GoogleAccount(company_id=co.id)
     account.refresh_token, account.email = seal(refresh), str(who.get("email") or "your Google account")[:254]
+    grants.pop(co.id, None)
     db.add(account)
     db.commit()
 
@@ -100,6 +102,7 @@ def callback(request: Request, co: Company = Depends(signed_in), db=Depends(data
 @router.post("/api/google/disconnect", tags=["Google"])
 def disconnect(co: Company = Depends(signed_in), db=Depends(database)):
     account = db.get(GoogleAccount, co.id)
+    grants.pop(co.id, None)
     if account:
         db.delete(account)
         db.commit()
@@ -107,16 +110,22 @@ def disconnect(co: Company = Depends(signed_in), db=Depends(database)):
 
 
 def access_grant(db, account: GoogleAccount) -> tuple[str, str]:
-    """A fresh access token, and the permissions the person gave."""
+    """An access token, and the permissions the person gave. Kept for most of its hour, so each save or send does not ask Google again."""
+    hit = grants.get(account.company_id)
+    if hit and hit[2] > time.time():
+        return hit[0], hit[1]
     reply = httpx.post(TOKEN, timeout=20, data={"grant_type": "refresh_token", "refresh_token": unseal(account.refresh_token),
                                                 "client_id": client_id(), "client_secret": client_secret()})
     data = _json(reply)
     if data.get("error") == "invalid_grant":  # permission withdrawn or expired
+        grants.pop(account.company_id, None)
         db.delete(account)
         raise ValueError("Google access has ended. Connect Google again")
     if reply.status_code != 200 or not data.get("access_token"):
         raise ValueError("Google did not accept the connection")
-    return data["access_token"], str(data.get("scope", ""))
+    scope = str(data.get("scope", ""))
+    grants[account.company_id] = (data["access_token"], scope, time.time() + max(60, int(data.get("expires_in") or 3600) - 300))
+    return data["access_token"], scope
 
 
 def access_token(db, account: GoogleAccount) -> str:
@@ -134,8 +143,11 @@ def gmail_send(db, co: Company, to: str, subject: str, text: str) -> str:
     mail = EmailMessage()
     mail["To"], mail["Subject"] = to, subject
     mail.set_content(text)
-    reply = httpx.post(f"{API}/gmail/v1/users/me/messages/send", headers={"Authorization": "Bearer " + token}, timeout=30,
-                       json={"raw": base64.urlsafe_b64encode(mail.as_bytes()).decode()})
+    raw = {"raw": base64.urlsafe_b64encode(mail.as_bytes()).decode()}
+    reply = httpx.post(f"{API}/gmail/v1/users/me/messages/send", headers={"Authorization": "Bearer " + token}, timeout=30, json=raw)
+    if reply.status_code == 401:
+        grants.pop(co.id, None)
+        reply = httpx.post(f"{API}/gmail/v1/users/me/messages/send", headers={"Authorization": "Bearer " + access_token(db, account)}, timeout=30, json=raw)
     if reply.status_code >= 300:
         raise ValueError("Gmail: " + str((_json(reply).get("error") or {}).get("message") or reply.status_code)[:200])
     return "sent"
@@ -179,6 +191,9 @@ def events(db, account: GoogleAccount, method: str, event_id: str = "", **params
     url = f"{API}/calendar/v3/calendars/primary/events" + (f"/{event_id}" if event_id else "")
     query = {"sendUpdates": "none", "conferenceDataVersion": 1}
     reply = httpx.request(method, url, headers=headers, params=query, timeout=30, **params)
+    if reply.status_code == 401:  # the saved token went stale: ask for a new one once
+        grants.pop(account.company_id, None)
+        reply = httpx.request(method, url, headers={"Authorization": "Bearer " + access_token(db, account)}, params=query, timeout=30, **params)
     if reply.status_code >= 300 and not (method == "DELETE" and reply.status_code in (404, 410)):
         raise ValueError("Google Calendar: " + str((_json(reply).get("error") or {}).get("message") or reply.status_code)[:200])
     return _json(reply)

@@ -72,6 +72,7 @@ export default function CandidatePanel({ c, role, me, desk, reload, keyword, clo
   const [googleNote, setGoogleNote] = useState('');
   const [sentFor, setSentFor] = useState(null); // what the last Send did, for one interview
   const [choosing, setChoosing] = useState(null); // the interview whose Send box is open, and the channels ticked
+  const [busy, setBusy] = useState(''); // 'save' or 'send' while the server works, so the button cannot be pressed twice
   const [justSaved, setJustSaved] = useState(''); // the interview just saved, so its link can be sent on WhatsApp
   useEffect(() => { api('GET', '/google/status').then((r) => setGoogle(r.connected && r.available)).catch(() => {}); }, []);
 
@@ -195,8 +196,8 @@ export default function CandidatePanel({ c, role, me, desk, reload, keyword, clo
                 {[['whatsapp', 'WhatsApp', c.waNumber, 'no valid number'], ['email', 'Email', c.email, 'no email on file']].map(([key, label, ok, why]) => (
                   <label key={key} className="check"><input type="checkbox" disabled={!ok} checked={!!choosing[key]} onChange={(e) => setChoosing({ ...choosing, [key]: e.target.checked })} /> {label}{ok ? '' : ` (${why})`}</label>
                 ))}
-                <button className="p" disabled={!choosing.email && !choosing.whatsapp} onClick={async () => {
-                  setError('');
+                <button className="p" disabled={busy === 'send' || (!choosing.email && !choosing.whatsapp)} onClick={async () => {
+                  setError(''); setBusy('send');
                   const channels = ['email', 'whatsapp'].filter((k) => choosing[k]);
                   try {
                     const reply = await post(`/interviews/${iv.id}/send`, { channels });
@@ -206,8 +207,9 @@ export default function CandidatePanel({ c, role, me, desk, reload, keyword, clo
                     setSentFor({ id: iv.id, opened, ...reply });
                     setChoosing(null);
                     await reload();
-                  } catch (e) { setError(e.message); }
-                }}>Send now</button>
+                  } catch (e) { setError(e.message); } finally { setBusy(''); }
+                }}>{busy === 'send' ? 'Sending…' : 'Send now'}</button>
+                {busy === 'send' && <span className="hint">This can take a few seconds.</span>}
               </div>
             )}
             {sentFor?.id === iv.id && (
@@ -232,11 +234,11 @@ export default function CandidatePanel({ c, role, me, desk, reload, keyword, clo
           <label htmlFor="ivl">Meeting link (Google Meet, etc.)</label><input id="ivl" placeholder="https://meet.google.com/..." {...bind('link')} />
           <label htmlFor="ivw">Interviewer</label><input id="ivw" {...bind('interviewer')} />
           {google && <label className="check"><input type="checkbox" checked={invite} onChange={(e) => setInvite(e.target.checked)} /> Add to Google Calendar with a Meet link</label>}
-          <button className="p" onClick={() => { setGoogleNote(''); run(async () => {
+          <button className="p" disabled={busy === 'save'} onClick={() => { if (busy) return; setGoogleNote(''); setBusy('save'); run(async () => {
             const reply = await post('/interviews', { ...meeting, link: meeting.link.trim(), interviewer: meeting.interviewer.trim(), at: meeting.at ? new Date(meeting.at).toISOString() : '', calendar: google && invite });
             setGoogleNote(reply.interview.googleError || (reply.interview.googleEventId ? 'Added to Google Calendar.' : ''));
             setJustSaved(reply.interview.id);
-          }); }}>Save interview</button>
+          }).finally(() => setBusy('')); }}>{busy === 'save' ? (google && invite ? 'Saving and creating the Meet link…' : 'Saving…') : 'Save interview'}</button>
           {justSaved && c.waNumber && (
             <button className="n" onClick={async () => {
               // the text carries the time and the link; you press send in your own WhatsApp

@@ -87,6 +87,7 @@ def test_export_to_google_sheets(monkeypatch):
     assert url.endswith("/sheet1/values/A1") and params == {"valueInputOption": "RAW"} and body["values"][0][0] == "Name" and body["values"][1][0] == "Asha"
 
     scope["value"] = "openid email https://www.googleapis.com/auth/calendar.events"  # connected before this permission was asked for
+    google.grants.clear()
     assert "allow Google Sheets" in company.post(f"/api/roles/{role['id']}/export/sheets").json()["error"]
 
 

@@ -94,5 +94,39 @@ def test_send_interview_details_by_gmail(monkeypatch):
     assert "email" not in only and only["whatsapp"]["status"] == "manual"
 
     scope["value"] = "openid email https://www.googleapis.com/auth/calendar.events"  # connected before Gmail was asked for
+    google.grants.clear()  # a new connection starts with a new token
     old = company.post(f"{url}/{iv['id']}/send", json={"channels": ["email"]}).json()
     assert old["email"]["status"] == "manual" and old["email"]["reconnect"] is True
+
+
+def test_the_access_token_is_reused_and_replaced_when_google_refuses_it(monkeypatch):
+    company, _ = account()
+    monkeypatch.setenv("HIRING_GOOGLE_CLIENT_ID", "id")
+    monkeypatch.setenv("HIRING_GOOGLE_CLIENT_SECRET", "secret")
+    tokens, refuse = [], {"times": 0}
+
+    def post(url, **kw):
+        if url == google.TOKEN:
+            tokens.append(1)
+            return Reply(body={"refresh_token": "rt", "access_token": f"at{len(tokens)}", "scope": google.SCOPE, "expires_in": 3599})
+        if refuse["times"]:
+            refuse["times"] -= 1
+            return Reply(401, {"error": {"message": "Invalid Credentials"}})
+        return Reply(body={"id": "m"})
+
+    monkeypatch.setattr(google.httpx, "post", post)
+    monkeypatch.setattr(google.httpx, "get", lambda url, **kw: Reply(body={"email": "hr@co.test"}))
+    state = parse_qs(urlsplit(company.get("/api/google/auth/start", follow_redirects=False).headers["location"]).query)["state"][0]
+    company.get(f"/api/google/callback?state={state}&code=x", follow_redirects=False)
+    tokens.clear()  # connecting used the token endpoint once; count from here
+    person = applicant(company, role_for(company))
+    url = f"/api/candidates/{person['id']}/interviews"
+    iv = company.post(url, json={"at": "2030-01-03T05:30:00Z", "link": "https://meet.example.test/x"}).json()["interview"]
+    send = lambda: company.post(f"{url}/{iv['id']}/send", json={"channels": ["email"]}).json()["email"]
+
+    assert send() == {"status": "sent"} and send() == {"status": "sent"}
+    assert len(tokens) == 1  # one token for both sends
+    google.grants[company.get("/api/me").json()["company"]["id"]] = ("old", google.SCOPE, 0)  # time passes: the saved token expires
+    assert send() == {"status": "sent"} and len(tokens) == 2
+    refuse["times"] = 1  # Google refuses the saved token once
+    assert send() == {"status": "sent"} and len(tokens) == 3  # so a new one was fetched and the send went through
