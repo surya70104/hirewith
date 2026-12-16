@@ -49,28 +49,32 @@ const OTHERS = [
   ['VR', 'Vikram Reddy', 'Python Developer · Hyderabad', 63, 'Applied', 'mid'],
   ['MS', 'Meera Shah', 'QA Engineer · Mumbai', 41, 'Applied', 'low'],
 ];
-const JOURNEY = ['Applied', 'Shortlisted', 'Assignment', 'Interview', 'Offer'];
+const JOURNEY = ['Applied', 'Shortlisted', 'Assignment', 'Interview', 'Offer', 'Hired'];
 const CHIPS = ['must-have 4/4', 'nice-to-have 2/3', 'location match', 'knowledge 85%'];
 const TOASTS = {
   short: ['Shortlisted message sent', 'By email and WhatsApp'],
   assign: ['Assignment sent', 'A link to the questions'],
   invite: ['Interview link sent', 'Google Meet, by email and WhatsApp'],
+  offer: ['Offer message sent', 'By email'],
+  hired: ['Candidate hired', 'Moved to the Hired stage'],
 };
 // when each thing happens, in milliseconds; then it starts again
 const TIMELINE = [
   [0, { phase: 0, toast: null }], [700, { phase: 1 }], [2700, { phase: 2 }],
   [4600, { phase: 3, toast: 'short' }], [6200, { toast: null }],
   [6500, { phase: 4, toast: 'assign' }], [8100, { toast: null }],
-  [8400, { phase: 5, toast: 'invite' }], [10300, { toast: null }],
-  [13000, { phase: 6 }], [14000, {}],
+  [8400, { phase: 5, toast: 'invite' }], [10000, { toast: null }],
+  [10500, { phase: 6, toast: 'offer' }], [12100, { toast: null }],
+  [12600, { phase: 7, toast: 'hired' }], [14400, { toast: null }],
+  [16400, { phase: 8 }], [17400, {}],
 ];
-const STAGE_AT = ['Applied', 'Applied', 'Applied', 'Shortlisted', 'Assignment', 'Interview', 'Interview'];
+const STAGE_AT = ['Applied', 'Applied', 'Applied', 'Shortlisted', 'Assignment', 'Interview', 'Offer', 'Hired', 'Hired'];
 
 function ProductPreview({ frozen }) {
   const calm = typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const box = useRef(null);
   const [seen, setSeen] = useState(true);
-  const [now, setNow] = useState(calm ? { phase: 5, toast: null } : { phase: 0, toast: null });
+  const [now, setNow] = useState(calm ? { phase: 7, toast: null } : { phase: 0, toast: null });
   const [score, setScore] = useState(calm ? 92 : 0);
   useEffect(() => {
     const el = box.current;
@@ -103,8 +107,9 @@ function ProductPreview({ frozen }) {
   const { phase, toast } = now;
   const stage = STAGE_AT[phase];
   const at = JOURNEY.indexOf(stage);
-  const rowIn = phase >= 1 && phase < 6;
-  const shown = phase >= 1 && phase < 6;
+  const rowIn = phase >= 1 && phase < 8;
+  const shown = rowIn;
+  const hired = stage === 'Hired';
   const note = toast && TOASTS[toast];
   return (
     <div className="pv" ref={box} role="img" aria-label="A sample of the Hirewith screen where applicants are reviewed. The names are made up.">
@@ -116,7 +121,7 @@ function ProductPreview({ frozen }) {
             <div className={'pv-row on pv-new' + (rowIn ? ' in' : '')}>
               <span className="pv-av">AK</span>
               <span className="pv-who"><b>Asha Kumar {phase <= 2 && <em className="pv-fresh">New</em>}</b><small>Python Developer · Hyderabad</small></span>
-              <span className="pv-stage">{stage}</span>
+              <span className={'pv-stage' + (hired ? ' hired' : '')}>{stage}</span>
               <span className={'pv-score hi'}>{score}</span>
             </div>
             {OTHERS.map(([ini, name, sub, sc, st, tone]) => (
@@ -130,10 +135,10 @@ function ProductPreview({ frozen }) {
           </div>
           <div className={'pv-panel' + (shown ? ' show' : '')}>
             <div className="pv-head"><div><h4>Asha Kumar</h4><small>Python Developer · Hyderabad · 3 yrs</small></div><span className="pv-big">{score}</span></div>
-            <div className="pv-pills"><span className="on">{stage}</span>{phase >= 2 && <span className="ok pop">Verified fit</span>}<span>Applied via Google Jobs</span></div>
+            <div className="pv-pills"><span className={'on' + (hired ? ' hired' : '')}>{stage}</span>{phase >= 2 && <span className="ok pop">Verified fit</span>}<span>Applied via Google Jobs</span></div>
             <div className="pv-sec">Why this score</div>
             <div className="pv-chips">{CHIPS.map((c, i) => <span key={c} className={phase >= 2 ? 'pop' : 'wait'} style={{ animationDelay: `${i * 260}ms` }}>{c}</span>)}</div>
-            <div className="pv-steps">{JOURNEY.map((j, i) => <span key={j} className={i < at ? 'done' : i === at ? 'now' : ''}><i />{j}</span>)}</div>
+            <div className="pv-steps">{JOURNEY.map((j, i) => <span key={j} className={i < at || (hired && i === at) ? 'done' : i === at ? 'now' : ''}><i />{j}</span>)}</div>
             <div className={'pv-iv' + (phase >= 5 ? ' show' : '')}><b>Interview · tomorrow, 10:30 am</b><small>Google Meet link sent by email and WhatsApp. Reminders go a day and an hour before.</small></div>
           </div>
         </div>

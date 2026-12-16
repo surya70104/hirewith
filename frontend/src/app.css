@@ -249,3 +249,12 @@ section.hero .in{max-width:900px}section.hero p{max-width:620px}
 .pv-toast b{display:block;font-size:13px}.pv-toast small{display:block;font-size:11.5px;color:rgb(255 255 255 / .7)}
 @media (max-width:760px){.pv-toast{left:14px;right:14px;top:50px}}
 @media (prefers-reduced-motion:reduce){.pv-new,.pv-panel,.pv-iv,.pv-toast{transition:none}.pv-chips .pop,.pv-pills .pop{animation:none}}
+
+/* the pop-up sits in the window's top bar, so it never covers the person's details */
+.pv-toast{top:5px;right:112px;padding:6px 14px 6px 8px;border-radius:10px;gap:8px}
+.pv-toast span{display:flex;align-items:baseline;gap:7px;white-space:nowrap}
+.pv-toast small{margin:0}.pv-toast small::before{content:"\00b7";margin-right:7px;opacity:.6}
+.pv-toast svg{width:20px;height:20px}
+.pv-stage.hired,.pv-pills .on.hired{background:#E7F7EE;color:#14804A}
+@media (max-width:900px){.pv-toast{right:100px}.pv-toast small{display:none}}
+@media (max-width:760px){.pv-toast{left:auto;right:12px;top:48px}}
