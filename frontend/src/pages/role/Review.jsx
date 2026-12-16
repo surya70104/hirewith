@@ -74,6 +74,18 @@ export default function Review({ role, people, me, desk, view, setView, reload, 
   // Compare gives the resumes the room: the details panel tucks away and comes back when Compare ends
   const compare = (on) => setWs((s) => (on === s.split ? s : on ? { ...s, split: true, before: s.info, info: false } : { ...s, split: false, info: s.before ?? s.info, before: null }));
 
+  const removeSelected = async () => {
+    const names = selected.map((id) => by(id)?.name).filter(Boolean);
+    const shownNames = names.slice(0, 5).join(', ') + (names.length > 5 ? ` and ${names.length - 5} more` : '');
+    if (!window.confirm(`Delete ${names.length} candidate${names.length === 1 ? '' : 's'} (${shownNames}) with their messages and interviews? This cannot be undone.`)) return;
+    try {
+      const gone = (await api('POST', '/candidates/delete', { ids: selected })).deleted;
+      gone.forEach(closeTab);
+      setSelected([]);
+      await reload();
+    } catch (e) { window.alert(e.message); }
+  };
+
   const keyword = async (id, add, remove) => {
     const reply = await api('POST', `/candidates/${id}/keywords`, { add, remove });
     await reload();
@@ -151,6 +163,7 @@ export default function Review({ role, people, me, desk, view, setView, reload, 
             setWs((s) => ({ ...s, tabs: [...s.tabs, ...selected.filter((id) => !s.tabs.includes(id))], mru: [...selected, ...s.mru.filter((x) => !selected.includes(x))], active: selected[0], split: true, before: s.split ? s.before : s.info, info: false }));
             setSelected([]);
           }}>Compare side by side</button>
+          <button className="d n" onClick={removeSelected}>Delete</button>
           <button className="n" onClick={() => setSelected([])}>Clear</button>
         </div>
       </aside>

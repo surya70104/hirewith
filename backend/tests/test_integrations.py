@@ -88,3 +88,30 @@ def test_export_to_google_sheets(monkeypatch):
 
     scope["value"] = "openid email https://www.googleapis.com/auth/calendar.events"  # connected before this permission was asked for
     assert "allow Google Sheets" in company.post(f"/api/roles/{role['id']}/export/sheets").json()["error"]
+
+
+def test_delete_several_candidates_only_your_own():
+    company, _ = account()
+    role = role_for(company)
+    from fastapi.testclient import TestClient
+    from app.main import app
+    from app.deps import throttle
+
+    def apply(co, rl, n):
+        throttle.tries.clear()
+        assert TestClient(app).post(f"/api/public/apply/{rl['slug']}", json=application(name=f"Person {n}", email=f"p{n}@example.test", phone=f"98765000{n:02d}")).status_code == 200
+
+    for n in (1, 2, 3):
+        apply(company, role, n)
+    stranger, _ = account()
+    stranger_role = role_for(stranger)
+    apply(stranger, stranger_role, 9)
+    mine = company.get(f"/api/roles/{role['id']}").json()["candidates"]
+    ids = [c["id"] for c in mine[:2]]
+    theirs = stranger.get(f"/api/roles/{stranger_role['id']}").json()["candidates"][0]
+    their_id = theirs["id"]
+    done = company.post("/api/candidates/delete", json={"ids": ids + [their_id, "nope"]}).json()
+    assert sorted(done["deleted"]) == sorted(ids)  # the stranger's candidate is not touched
+    left = [c["id"] for c in company.get(f"/api/roles/{role['id']}").json()["candidates"]]
+    assert not set(ids) & set(left) and len(left) == 1
+    assert len(stranger.get(f"/api/roles/{stranger_role['id']}").json()["candidates"]) == 1

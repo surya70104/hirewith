@@ -6,6 +6,7 @@ import unicodedata
 from fastapi import APIRouter, Depends
 from sqlalchemy import select
 
+from . import google
 from .candidates import for_company, normal_phone, remove_candidates, rescore
 from .company import settings_of
 from .core import now
@@ -191,12 +192,34 @@ def message(candidate_id: str, body: Outgoing, co: Company = Depends(signed_in),
     return saved(db, row, role, co)
 
 
+def forget(db, co: Company, rows: list[Candidate]) -> None:
+    """Deletes the candidates, their messages and resumes, and their interviews from the Google calendar."""
+    for row in rows:
+        for iv in row.data.get("interviews") or []:
+            google.remove(db, co, iv)
+    remove_candidates(db, Candidate.id.in_([row.id for row in rows]))
+
+
 @router.delete("/api/candidates/{candidate_id}")
 def delete_candidate(candidate_id: str, co: Company = Depends(signed_in), db=Depends(database)):
     row, _ = own(db, co, candidate_id)
-    remove_candidates(db, Candidate.id == row.id)
+    forget(db, co, [row])
     db.commit()
     return {"ok": True}
+
+
+class Several(Body):
+    ids: list[str] = []
+
+
+@router.post("/api/candidates/delete")
+def delete_candidates(body: Several, co: Company = Depends(signed_in), db=Depends(database)):
+    """Several at once. Only this company's own candidates are touched; the others are ignored."""
+    ids = list(dict.fromkeys(body.ids))[:500]
+    rows = [r for r in db.scalars(select(Candidate).where(Candidate.id.in_(ids), Candidate.company_id == co.id).with_for_update())]
+    forget(db, co, rows)
+    db.commit()
+    return {"deleted": [r.id for r in rows]}
 
 
 class Template(Body):
