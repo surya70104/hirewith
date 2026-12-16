@@ -335,3 +335,13 @@ section.hero .in,section.hero .pv{position:relative;z-index:1}
 
 .foot-in{grid-template-columns:2fr 1fr 1fr}
 @media (max-width:800px){.foot-in{grid-template-columns:1fr 1fr}}
+
+/* the hero words */
+section.hero h1{text-wrap:balance}
+section.hero p{max-width:760px;text-wrap:pretty}
+.hl{background:linear-gradient(90deg,#2563EB 0%,#4F46E5 55%,#7C3AED 100%);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;color:transparent}
+.cta .more{height:48px;padding:0 20px;border-radius:999px;border:1px solid transparent;background:transparent;color:var(--blue-d);font-weight:600;font-size:15px;transition:background .15s ease,border-color .15s ease}
+.cta .more:hover{text-decoration:none;background:var(--blue-50);border-color:var(--blue-100)}
+.cta .more span{display:inline-block;margin-left:6px;animation:nudge 1.8s ease-in-out infinite}
+@keyframes nudge{0%,100%{transform:translateY(-1px)}50%{transform:translateY(3px)}}
+@media (prefers-reduced-motion:reduce){.cta .more span{animation:none}}

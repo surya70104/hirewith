@@ -351,10 +351,13 @@ export default function Auth({ onSignedIn }) {
       <header className="top"><a className="brand" href="/"><img src="/logo.svg" alt="" />Hirewith<small>by Whhoohh</small></a><span className="sp" /><a className="btn tb tb-in" href="/#auth">Sign in</a><a className="btn tb tb-up" href="/#signup">Sign up</a><a className="btn tb tb-req" href="/#request"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3" /><path d="m4 8 8 5.5L20 8" /></svg>Request access</a></header>
       <section className="hero">
         <div className="in">
-          <span className="tag">Hirewith by Whhoohh</span>
-          <h1>Hire the right people, fast.<br />Pay when it works.</h1>
-          <p>Define your hiring journey once. Hirewith publishes your role to Google Jobs and free portals, scores applicants, sends assignments, and messages candidates on email and WhatsApp, with consent.</p>
-          <div className="cta"><a className="btn soft" href="#pricing">See pricing</a></div>
+          <span className="tag">Hiring software for growing teams</span>
+          <h1>Hire the right people, fast.<br /><span className="hl">Pay when it works.</span></h1>
+          <p>Publish your role to Google Jobs and free portals. Hirewith scores applicants, sends assignments and messages candidates by email and WhatsApp, with their consent.</p>
+          <div className="cta">
+            <a className="btn soft" href="#pricing">See pricing</a>
+            <a className="btn more" href="#more" onClick={(e) => { e.preventDefault(); document.querySelector('.how')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }}>See everything it does <span aria-hidden="true">↓</span></a>
+          </div>
           <ul className="promise">{['Free to start', 'Pay only when a hire joins', 'Candidates apply with their consent', 'Use your own WhatsApp and email'].map((t) => <li key={t}><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg>{t}</li>)}</ul>
         </div>
         <ProductPreview frozen={!!box} />
