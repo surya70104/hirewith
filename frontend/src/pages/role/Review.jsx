@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../../api.js';
 import CandidatePanel from './CandidatePanel.jsx';
-import { FILTERS, IntroButton, LiPill, ResumeHit, SORTS, TalkPill, savedKeywords, stageName, visible } from './common.jsx';
+import { DupePill, FILTERS, IntroButton, LiPill, ResumeHit, SORTS, TalkPill, savedKeywords, stageName, visible } from './common.jsx';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -146,7 +146,7 @@ export default function Review({ role, people, me, desk, view, setView, reload, 
                 <div className="wr-t"><b>{c.name}</b><span className="sc">{c.score}</span></div>
                 <div className="hint clamp1">{c.headline || c.title}{c.location && ' · ' + c.location}</div>
                 <div className="wr-m">
-                  <span className="pill">{stageName(role.journey, c.stageId)}</span><TalkPill c={c} /><LiPill c={c} />
+                  <span className="pill">{stageName(role.journey, c.stageId)}</span><DupePill c={c} /><TalkPill c={c} /><LiPill c={c} />
                   {c.resume ? <span className="pill v-fit">CV</span> : c.resumeUrl ? <span className="pill">CV link</span> : <span className="pill">no CV</span>}
                   {(c.keywords || []).slice(0, 3).map((k) => <span key={k} className="chip kwc">{k}</span>)}
                   <IntroButton c={c} roleTitle={role.title} reload={reload} className="wr-intro" />

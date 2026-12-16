@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { api } from '../../api.js';
-import { FILTERS, IntroButton, LiPill, ProfileLink, ResumeHit, SORTS, SrcPill, TalkPill, VPill, savedKeywords, stageName, visible } from './common.jsx';
+import { FILTERS, IntroButton, LiPill, ProfileLink, ResumeHit, SORTS, SrcPill, DupePill, TalkPill, VPill, savedKeywords, stageName, visible } from './common.jsx';
 
 function InviteBox({ roleId, close, reload }) {
   const [preview, setPreview] = useState(null);
@@ -110,7 +110,7 @@ export default function Candidates({ role, people, view, setView, reload, review
                       </div>
                     </td>
                     <td><div className="score">{c.score}<div className="scbar"><span style={{ width: Math.max(4, c.score) + '%' }} /></div></div></td>
-                    <td><SrcPill c={c} /> <VPill c={c} /> <LiPill c={c} /> <TalkPill c={c} />{c.sourced && !c.outreachOk && <> <span className="pill">needs approval</span></>}{c.outreachSent && <> <span className="pill contacted">contacted</span></>}{(c.resume || c.resumeUrl) && <> <span className="pill">CV</span></>}</td>
+                    <td><SrcPill c={c} /> <VPill c={c} /> <DupePill c={c} /> <LiPill c={c} /> <TalkPill c={c} />{c.sourced && !c.outreachOk && <> <span className="pill">needs approval</span></>}{c.outreachSent && <> <span className="pill contacted">contacted</span></>}{(c.resume || c.resumeUrl) && <> <span className="pill">CV</span></>}</td>
                     <td><span className="stage-dot">{stageName(role.journey, c.stageId)}</span>{c.assignment?.answers && <div className="hint">assignment in</div>}</td>
                     <td>{c.notice}</td>
                     <td><IntroButton c={c} roleTitle={role.title} reload={reload} /></td>

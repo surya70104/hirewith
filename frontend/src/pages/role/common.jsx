@@ -54,6 +54,11 @@ export function ResumeHit({ c, q: query }) {
 }
 
 export const SrcPill = ({ c }) => (isApp(c) ? <span className="pill src-app">applied</span> : <span className="pill">sourced</span>);
+export const DupePill = ({ c }) => (c.dupes?.length ? (
+  <span className="pill v-maybe" title={c.dupes.map((d) => `${d.name}: ${d.role} (${d.stage}), same ${d.by.join(' and ')}`).join('\n')}>
+    also applied ×{c.dupes.length}
+  </span>
+) : null);
 export const VPill = ({ c }) => (VERDICT[c.verdict] ? <span className={'pill ' + VERDICT[c.verdict][1]}>{VERDICT[c.verdict][0]}</span> : null);
 export function LiPill({ c }) {
   const l = c.li || {};

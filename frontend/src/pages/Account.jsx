@@ -9,6 +9,11 @@ const NEWS = [
   ['activity', 'Other candidate activity', 'Resume uploaded, questions answered, assignment submitted.'],
 ];
 
+const REMIND = [
+  ['remindCandidates', 'Remind candidates before their interview', 'A day before and an hour before, only for interviews you sent with Send.'],
+  ['remindMe', 'Remind me about my interviews', 'The same two times, by email.'],
+];
+
 function useNote() {
   const [note, setNote] = useState({ text: '', ok: true });
   const run = async (action, done) => {
@@ -76,6 +81,13 @@ function Notifications({ me, changed }) {
         <label key={key} className="check" style={{ display: 'flex', gap: 10, alignItems: 'flex-start', margin: '8px 0' }}>
           <input type="checkbox" checked={!!choices[key]} onChange={() => flip(key)} />
           <span>{label}{hint && <span className="hint" style={{ display: 'block' }}>{hint}</span>}</span>
+        </label>
+      ))}
+      <h3 style={{ marginTop: 14 }}>Interview reminders</h3>
+      {REMIND.map(([key, label, hint]) => (
+        <label key={key} className="check" style={{ display: 'flex', gap: 10, alignItems: 'flex-start', margin: '8px 0' }}>
+          <input type="checkbox" checked={!!choices[key]} onChange={() => flip(key)} />
+          <span>{label}<span className="hint" style={{ display: 'block' }}>{hint}</span></span>
         </label>
       ))}
       <p className="hint">Sent through your own Gmail (Messaging settings → Google) or Zoho Mail.</p>

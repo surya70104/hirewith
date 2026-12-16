@@ -44,3 +44,4 @@ dialog.preview::backdrop{background:rgba(15,23,42,.45)}
 .actions-l{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}.actions-l label.btn{cursor:pointer;margin:0}
 .conn{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--line)}.conn:first-of-type{border-top:0}.conn .grow{flex:1;min-width:0}.conn button{flex:0 0 auto}
 .dot{width:10px;height:10px;border-radius:50%;background:#c9ced6;flex:0 0 auto}.dot.on{background:#1a9a5a}
+.dupebox{background:#fff8e6;border-color:#f1d28a;padding:10px 14px;margin:10px 0}.dupebox b{display:block;margin-bottom:2px}

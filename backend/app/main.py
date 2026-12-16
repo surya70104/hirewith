@@ -11,7 +11,7 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import delete, select
 
-from . import account, admin, applicants, candidates, exporting, extras, google, messaging, scheduling, sharing, sourcing, telegram
+from . import account, admin, duplicates, reminders, applicants, candidates, exporting, extras, google, messaging, scheduling, sharing, sourcing, telegram
 from .company import settings_of
 from .core import (DEFAULT_INTRO, DEFAULT_JOURNEY, FORM_KEYS, PLANS, check_password, hash_password, new_id, now,
                    slugify, suggest_intro_details, token_hash)
@@ -275,7 +275,7 @@ def get_role(role_id: str, co: Company = Depends(signed_in), db=Depends(database
         db.commit()
     people = [candidates.for_company(c, role, co) for c in db.scalars(select(Candidate).where(Candidate.role_id == role.id))]
     return {"role": full_role(db, role), "candidates": sorted(people, key=lambda c: c.get("score", 0), reverse=True),
-            "applyUrl": f"{BASE_URL}/apply/{role.slug}", "activity": sharing.activity_of(db, role)}
+            "applyUrl": f"{BASE_URL}/apply/{role.slug}", "activity": sharing.activity_of(db, role), "dupes": duplicates.of_role(db, co, role.id)}
 
 
 def set_journey(db, role: Role, sent: list) -> None:
@@ -350,6 +350,12 @@ app.include_router(extras.router)
 app.include_router(google.router)
 app.include_router(telegram.router)
 app.include_router(account.router)
+
+
+@app.on_event("startup")
+def start_reminders() -> None:
+    reminders.start()  # checks every five minutes for interviews that are close
+
 app.include_router(exporting.router)
 # Windows may not know these; browsers refuse module scripts served as plain text
 mimetypes.add_type("text/javascript", ".js")

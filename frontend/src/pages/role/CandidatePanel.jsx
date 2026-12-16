@@ -1,7 +1,7 @@
 // The details panel of the review screen.
 import { useEffect, useState } from 'react';
 import { api } from '../../api.js';
-import { IntroButton, LiPill, ProfileLink, SrcPill, VPill, ago, copy, fmtPhone, openTab } from './common.jsx';
+import { DupePill, IntroButton, LiPill, ProfileLink, SrcPill, VPill, ago, copy, fmtPhone, openTab } from './common.jsx';
 
 function LinkedInSection({ c, run }) {
   const l = c.li || { state: 'none' };
@@ -115,7 +115,15 @@ export default function CandidatePanel({ c, role, me, desk, reload, keyword, clo
         <div><h3>{c.name}</h3><div className="hint">{c.headline || c.title}{(c.headline || c.title) && ' · '}{c.location}{c.notice && ` · notice: ${c.notice}`}{c.years ? ` · ${c.years} yrs` : ''}</div></div>
         <span className="bigscore">{c.score}</span>
       </div>
-      <div className="cc-pills"><SrcPill c={c} /><VPill c={c} />{c.outreachSent && <span className="pill">contacted</span>}{c.sourced && !c.outreachOk && <span className="pill">needs approval</span>}</div>
+      <div className="cc-pills"><SrcPill c={c} /><VPill c={c} /><DupePill c={c} />{c.outreachSent && <span className="pill">contacted</span>}{c.sourced && !c.outreachOk && <span className="pill">needs approval</span>}</div>
+      {c.dupes?.length > 0 && (
+        <div className="card dupebox">
+          <b>The same person may have applied before</b>
+          {c.dupes.map((d) => (
+            <div key={d.id} className="hint">{d.name} · {d.role} · {d.stage}{d.verdict ? ` · ${d.verdict}` : ''} · same {d.by.join(' and ')}</div>
+          ))}
+        </div>
+      )}
       <div className="contact">
         {c.email && <a href={'mailto:' + c.email}>{c.email}</a>}
         {c.phone && <a href={'tel:' + (c.waNumber ? '+' + c.waNumber : c.phone)}>{fmtPhone(c.phone)}</a>}
@@ -169,6 +177,9 @@ export default function CandidatePanel({ c, role, me, desk, reload, keyword, clo
               <span className="hint grow">
                 {iv.at ? new Date(iv.at).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : 'Time to be confirmed'} · {iv.mode}
                 {iv.link && <> · <a href={iv.link} target="_blank" rel="noopener noreferrer">link</a></>} · {iv.status}{iv.rating ? ` · ${iv.rating}/5` : ''}
+                {['scheduled', 'rescheduled'].includes(iv.status) && iv.at && (
+                  <span className="hint" style={{ display: 'block' }}>{iv.sentAt ? 'Candidate told · reminders a day and an hour before' : 'Not sent yet · no reminders until you press Send'}</span>
+                )}
               </span>
               <button className="n d" title={iv.googleEventId ? 'Delete this interview and remove it from your Google Calendar' : 'Delete this interview'} onClick={() => {
                 if (!window.confirm('Delete this interview?' + (iv.googleEventId ? ' It is also removed from your Google Calendar, and Google tells the candidate.' : ''))) return;

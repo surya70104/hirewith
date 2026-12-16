@@ -116,6 +116,9 @@ def update_interview(candidate_id: str, interview_id: str, body: dict, co: Compa
     row, role = own(db, co, candidate_id)
     old = one_interview(row, interview_id)
     iv = {**old, **clean_interview(body, old), "updatedAt": now()}
+    if iv["at"] != old.get("at"):  # the candidate has not been told the new time: reminders wait for Send
+        iv.pop("sentAt", None)
+        iv["reminded"] = {}
     moved = any(iv.get(k) != old.get(k) for k in ("at", "mode", "link")) or "cancelled" in (iv["status"], old.get("status"))
     problem = google.sync(db, co, role, row.data, iv) if moved else ""
     change(row, f"Interview updated: {iv['status']}" + (f", rated {iv['rating']}/5" if iv["rating"] else ""),
@@ -185,7 +188,8 @@ def send_details(candidate_id: str, interview_id: str, body: dict | None = None,
         out["whatsapp"] = {"status": send_message(db, co, row, "whatsapp", c["phone"], subject, text, values, s["waInterviewTemplate"])}
     else:
         out["whatsapp"] = {"status": "manual", "url": f"https://wa.me/{number}?text={quote(text)}"}
-    change(row, "Interview details: " + ", ".join(f"{k} {out[k]['status']}" for k in ("email", "whatsapp") if k in out))
+    told = [{**x, "sentAt": now(), "reminded": {}} if x["id"] == interview_id else x for x in row.data["interviews"]]  # reminders start from here
+    change(row, "Interview details: " + ", ".join(f"{k} {out[k]['status']}" for k in ("email", "whatsapp") if k in out), interviews=told)
     db.commit()
     return out
 

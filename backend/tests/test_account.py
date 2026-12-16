@@ -103,7 +103,7 @@ def test_connected_apps_list(monkeypatch):
 def test_notifications(monkeypatch):
     company, _ = account()
     role = role_for(company)
-    assert company.get("/api/account").json()["notify"] == {"applicant": True, "question": True, "withdrew": False, "activity": False}
+    assert company.get("/api/account").json()["notify"] == {"applicant": True, "question": True, "withdrew": False, "activity": False, "remindMe": True, "remindCandidates": True}
     sent = []
     monkeypatch.setattr(notify, "send_now", lambda company_id, subject, text: sent.append((subject, text)) or "sent")
     monkeypatch.setattr(notify.threading, "Timer", lambda delay, fn, args=(): type("T", (), {"start": lambda self: fn(*args)})())

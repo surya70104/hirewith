@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from '../api.js';
 import { PageHeader } from '../ui.jsx';
 import Candidates from './role/Candidates.jsx';
@@ -28,6 +28,8 @@ export default function RolePage({ id, me, start, go, changed }) {
   const [copied, setCopied] = useState(false);
   const [desk, setDesk] = useState(false);
   const [version, setVersion] = useState(0);
+  // each candidate carries the other applications of the same person (same email or phone)
+  const candidates = useMemo(() => (data ? data.candidates.map((c) => ({ ...c, dupes: data.dupes?.[c.id] || [] })) : []), [data]);
   const load = useCallback(() => api('GET', '/roles/' + id).then((d) => {
     setData(d);
     setView((v) => v || startView(d.candidates));
@@ -39,7 +41,7 @@ export default function RolePage({ id, me, start, go, changed }) {
   const reload = useCallback(async () => { await load(); await changed(); }, [load, changed]);
 
   if (!data || !view) return error ? <><PageHeader crumbs={<b>Role</b>} title="Role" /><p className="err">{error}</p></> : null;
-  const { role, candidates, applyUrl, activity } = data;
+  const { role, applyUrl, activity } = data;
   const applications = candidates.filter(isApp).length;
   const stats = [
     ['applied', applications, 'Applications'], ['fit', candidates.filter((c) => c.verdict === 'fit').length, 'Verified fit'], ['sourced', candidates.length - applications, 'Sourced'],

@@ -105,6 +105,8 @@ class Choices(Body):
     question: bool | None = None
     withdrew: bool | None = None
     activity: bool | None = None
+    remindMe: bool | None = None
+    remindCandidates: bool | None = None
 
 
 @router.put("/api/account/notify")

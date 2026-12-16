@@ -3,7 +3,7 @@ import threading
 
 from .company import settings_of
 
-DEFAULTS = {"applicant": True, "question": True, "withdrew": False, "activity": False}
+DEFAULTS = {"applicant": True, "question": True, "withdrew": False, "activity": False, "remindMe": True, "remindCandidates": True}
 
 
 def choices(s: dict) -> dict:
