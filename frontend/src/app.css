@@ -227,3 +227,25 @@ section.hero .cta{margin-top:22px}
 section.hero .in{max-width:900px}section.hero p{max-width:620px}
 
 @media (max-width:560px){header.top{gap:10px 8px;padding:10px 14px}header.top .sp{display:none}header.top .brand{flex:1 0 100%}header.top .tb{height:36px;padding:0 13px;font-size:13px}header.top .tb-up::after{margin-left:5px}}
+
+/* the moving sample */
+.pv-frame{position:relative}
+.pv-new{max-height:0;opacity:0;padding-top:0;padding-bottom:0;overflow:hidden;border-top-width:0;transition:max-height .55s ease,opacity .5s ease,padding .55s ease}
+.pv-new.in{max-height:66px;opacity:1;padding-top:9px;padding-bottom:9px;border-top-width:1px}
+.pv-fresh{font-style:normal;font-size:10px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;padding:1px 7px;margin-left:6px;border-radius:99px;background:var(--blue);color:#fff;vertical-align:1px}
+.pv-stage,.pv-score{transition:background .3s ease,color .3s ease}
+.pv-panel{opacity:0;transform:translateY(6px);transition:opacity .45s ease,transform .45s ease}
+.pv-panel.show{opacity:1;transform:none}
+.pv-chips .wait{opacity:0;transform:scale(.92)}
+.pv-chips .pop,.pv-pills .pop{animation:pvpop .45s ease both}
+@keyframes pvpop{from{opacity:0;transform:scale(.88) translateY(4px)}to{opacity:1;transform:none}}
+.pv-steps i{transition:background .5s ease}
+.pv-steps span{transition:color .4s ease}
+.pv-iv{opacity:0;max-height:0;overflow:hidden;padding-top:0;padding-bottom:0;margin-top:0;transition:opacity .5s ease,max-height .5s ease,padding .5s ease}
+.pv-iv.show{opacity:1;max-height:110px;padding-top:10px;padding-bottom:10px}
+.pv-toast{position:absolute;right:18px;top:54px;z-index:3;display:flex;gap:10px;align-items:center;padding:10px 14px;border-radius:12px;background:#0B1220;color:#fff;box-shadow:0 14px 30px -10px rgb(11 18 32 / .6);opacity:0;transform:translateY(-8px) scale(.97);transition:opacity .3s ease,transform .3s ease;pointer-events:none}
+.pv-toast.show{opacity:1;transform:none}
+.pv-toast svg{flex:0 0 auto;padding:3px;width:22px;height:22px;border-radius:50%;background:#16A34A;color:#fff}
+.pv-toast b{display:block;font-size:13px}.pv-toast small{display:block;font-size:11.5px;color:rgb(255 255 255 / .7)}
+@media (max-width:760px){.pv-toast{left:14px;right:14px;top:50px}}
+@media (prefers-reduced-motion:reduce){.pv-new,.pv-panel,.pv-iv,.pv-toast{transition:none}.pv-chips .pop,.pv-pills .pop{animation:none}}
