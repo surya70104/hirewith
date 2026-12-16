@@ -162,7 +162,7 @@ export default function Auth({ onSignedIn }) {
           <div className="modal-back" onClick={close} />
           <div className={'modal-box' + (box === 'request' ? ' wide' : box === 'pricing' ? ' xl' : '')} id="auth">
             <button type="button" className="modal-x" aria-label="Close" onClick={close}>×</button>
-        {box === 'pricing' && <div className="pricing"><PricingBody onPick={pick} /></div>}
+        {box === 'pricing' && <div className="pricing"><PricingBody onPick={pick} compact /></div>}
         {box === 'signin' && (
           <div className="card" key="signin">
             <h2>Sign in</h2>
