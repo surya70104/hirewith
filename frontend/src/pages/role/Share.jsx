@@ -12,8 +12,9 @@ const PORTALS = [
   ['Apna', 'Entry-level and operations hiring', 'https://employer.apna.co/', 'Free for employers, mostly non-IT.'],
   ['Cutshort', 'Tech roles', 'https://cutshort.io/hiring', 'Free base tier.'],
   ['Freshersworld', 'Freshers', 'https://corp.freshersworld.com/post-job', 'Free posting.'],
+  ['Telegram', 'Your own channel', '', 'Posts the job to your channel in one click. Set it up once in Messaging settings.'],
 ];
-const TINT = { LinkedIn: '#0A66C2', 'Naukri / Resdex': '#1E3A8A', Indeed: '#2557A7', foundit: '#7C3AED', Internshala: '#EA7A1E', Apna: '#1F9D66', Cutshort: '#0E8FA8', Freshersworld: '#D9466F' };
+const TINT = { LinkedIn: '#0A66C2', 'Naukri / Resdex': '#1E3A8A', Indeed: '#2557A7', foundit: '#7C3AED', Internshala: '#EA7A1E', Apna: '#1F9D66', Cutshort: '#0E8FA8', Freshersworld: '#D9466F', Telegram: '#229ED9' };
 const SHARE = 'https://www.linkedin.com/feed/?shareActive=true';
 const keyOf = (name) => name.split(' ')[0].toLowerCase();
 
@@ -23,10 +24,12 @@ export default function Share({ role, people, activity, applyUrl, reload }) {
   const [message, setMessage] = useState('');
   const [history, setHistory] = useState('');
   const [byHand, setByHand] = useState({ name: '', text: '' });
+  const [telegram, setTelegram] = useState(false);
 
   useEffect(() => {
     api('POST', `/roles/${role.id}/sharekit`, {}).then(setKit).catch((e) => setMessage(e.message));
     api('GET', '/linkedin/auth/status').then(setLinkedin).catch(() => {});
+    api('GET', '/telegram/status').then((r) => setTelegram(r.configured)).catch(() => {});
   }, [role]);
 
   const textFor = (name) => kit.text.replace(kit.url, `${kit.url}?src=${keyOf(name)}`);
@@ -55,6 +58,11 @@ export default function Share({ role, people, activity, applyUrl, reload }) {
       setByHand({ name, text });
       setMessage('Could not copy by itself. Copy the text shown under ' + name + '.');
     }
+  };
+  const postTelegram = () => {
+    if (!window.confirm('Publish this now on your Telegram channel? Everyone in the channel can see it.\n\n' + kit.text.slice(0, 700) + (kit.text.length > 700 ? '…' : ''))) return;
+    setMessage('Publishing…');
+    act(async () => { await api('POST', `/roles/${role.id}/telegram-post`, {}); setMessage('Published on Telegram.'); });
   };
   const markPosted = (name) => () => {
     const link = window.prompt(`Posted on ${name}? Paste the link to your post (optional), then press OK.`, '');
@@ -88,7 +96,9 @@ export default function Share({ role, people, activity, applyUrl, reload }) {
                 <div className="pf-actions">
                   {name === 'LinkedIn' && linkedin.available && !linkedin.connected && <a className="btn" href="/api/linkedin/auth/start">Connect LinkedIn</a>}
                   {name === 'LinkedIn' && linkedin.available && linkedin.connected && <button title="Disconnect LinkedIn" onClick={disconnect}>Disconnect</button>}
-                  <a className="btn p" href={hrefFor(name, url)} target="_blank" rel="noopener noreferrer" onClick={post(name)}>Post ↗</a>
+                  {name === 'Telegram'
+                    ? (telegram ? <button className="p" onClick={postTelegram}>Post</button> : <a className="btn" href="/?telegram=1#view=settings">Set up</a>)
+                    : <a className="btn p" href={hrefFor(name, url)} target="_blank" rel="noopener noreferrer" onClick={post(name)}>Post ↗</a>}
                   <button onClick={markPosted(name)}>Mark as posted</button>
                   <button className="histbtn" title="Posting history" aria-label={'Posting history for ' + name} aria-expanded={history === name} onClick={() => setHistory(history === name ? '' : name)}>
                     <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>

@@ -155,6 +155,8 @@ class Keys(Body):
     waTemplate: str | None = None
     waTemplateLang: str | None = None
     waInterviewTemplate: str | None = None
+    telegramToken: str | None = None
+    telegramChat: str | None = None
 
 
 class ZohoSetup(Body):

@@ -23,7 +23,8 @@ router = APIRouter()
 AUTH = os.environ.get("HIRING_GOOGLE_AUTH", "https://accounts.google.com/o/oauth2/v2/auth")
 TOKEN = os.environ.get("HIRING_GOOGLE_TOKEN", "https://oauth2.googleapis.com/token")
 API = os.environ.get("HIRING_GOOGLE_API", "https://www.googleapis.com")
-SCOPE = "openid email https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/gmail.send"
+SCOPE = "openid email https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/gmail.send https://www.googleapis.com/auth/spreadsheets"
+SHEETS = os.environ.get("HIRING_GOOGLE_SHEETS_API", "https://sheets.googleapis.com")
 CALLBACK = f"{BASE_URL}/api/google/callback"
 states: dict[str, tuple[str, float]] = {}  # one-time sign-in states, ten minutes each
 
@@ -138,6 +139,27 @@ def gmail_send(db, co: Company, to: str, subject: str, text: str) -> str:
     if reply.status_code >= 300:
         raise ValueError("Gmail: " + str((_json(reply).get("error") or {}).get("message") or reply.status_code)[:200])
     return "sent"
+
+
+def sheet_create(db, co: Company, title: str, rows: list[list[str]]) -> str:
+    """A new spreadsheet in the company's own Drive, with the rows in it. Returns its address, or "" when not allowed."""
+    account = db.get(GoogleAccount, co.id)
+    if not (ready() and account):
+        return ""
+    token, scope = access_grant(db, account)
+    if "auth/spreadsheets" not in scope:
+        return ""
+    headers = {"Authorization": "Bearer " + token}
+    made = httpx.post(f"{SHEETS}/v4/spreadsheets", headers=headers, json={"properties": {"title": title[:120]}}, timeout=30)
+    data = _json(made)
+    if made.status_code >= 300 or not data.get("spreadsheetId"):
+        raise ValueError("Google Sheets: " + str((data.get("error") or {}).get("message") or made.status_code)[:200])
+    # RAW: every cell stays the text it is, never a formula
+    filled = httpx.put(f"{SHEETS}/v4/spreadsheets/{data['spreadsheetId']}/values/A1", headers=headers, params={"valueInputOption": "RAW"},
+                       json={"range": "A1", "majorDimension": "ROWS", "values": rows}, timeout=60)
+    if filled.status_code >= 300:
+        raise ValueError("Google Sheets: " + str((_json(filled).get("error") or {}).get("message") or filled.status_code)[:200])
+    return str(data.get("spreadsheetUrl") or f"https://docs.google.com/spreadsheets/d/{data['spreadsheetId']}")
 
 
 def event_body(co: Company, role, c: dict, iv: dict) -> dict:

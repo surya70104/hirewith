@@ -57,6 +57,32 @@ function Zoho({ me, saved }) {
   );
 }
 
+function Telegram({ me, saved }) {
+  const s = me.company.settings || {};
+  const [token, setToken] = useState(s.telegramToken || '');
+  const [chat, setChat] = useState(s.telegramChat || '');
+  const [message, setMessage] = useState({ text: '', ok: true });
+  const run = async (action, done) => {
+    setMessage({ text: 'Working…', ok: true });
+    try { await action(); setMessage({ text: done, ok: true }); } catch (e) { setMessage({ text: e.message, ok: false }); }
+  };
+  return (
+    <div className="card">
+      <h2>Telegram channel</h2>
+      <p className="hint">Post jobs to your own channel. Free: create a bot with @BotFather, add it as an <b>administrator</b> of your channel, then enter its token and the channel name here.</p>
+      <div className="grid g2" style={{ rowGap: 0 }}>
+        <div><label htmlFor="tgt">Bot token</label><input id="tgt" autoComplete="off" value={token} onChange={(e) => setToken(e.target.value)} /></div>
+        <div><label htmlFor="tgc">Channel (like @mychannel)</label><input id="tgc" value={chat} onChange={(e) => setChat(e.target.value)} /></div>
+      </div>
+      <p className={message.ok ? 'ok' : 'err'} role="status">{message.text}</p>
+      <div className="actions-r">
+        <button onClick={() => run(async () => { await api('PUT', '/settings', { telegramToken: token, telegramChat: chat }); await saved(); }, 'Saved')}>Save</button>
+        <button className="p" onClick={() => run(() => api('POST', '/settings/telegram/test', {}), 'Test message sent to the channel. Check it in Telegram.')}>Send test message</button>
+      </div>
+    </div>
+  );
+}
+
 function Google() {
   const [state, setState] = useState(null);
   const load = () => api('GET', '/google/status').then(setState).catch(() => {});
@@ -116,6 +142,7 @@ export default function Settings({ me, go, saved }) {
         <p className={tested.ok ? 'ok' : 'err'} role="status">{tested.text}</p>
         <div className="actions-r"><button className="p" onClick={test}>Send test WhatsApp</button></div>
       </div>
+      <Telegram key={s.telegramToken || 'none'} me={me} saved={saved} />
       <Google />
       <Zoho key={s.zohoFrom || 'off'} me={me} saved={saved} />
     </>

@@ -35,6 +35,16 @@ function InviteBox({ roleId, close, reload }) {
 export default function Candidates({ role, people, view, setView, reload, review }) {
   const [inviting, setInviting] = useState(false);
   const [indexing, setIndexing] = useState('');
+  const [exported, setExported] = useState({});
+  const sheets = async () => {
+    setExported({ busy: true });
+    try {
+      const r = await api('POST', `/roles/${role.id}/export/sheets`, {});
+      setExported({ url: r.url });
+      window.open(r.url, '_blank', 'noopener');
+      await reload();
+    } catch (e) { setExported({ error: e.message }); }
+  };
   const shown = visible(people, view, role.journey);
   const keywords = savedKeywords(people);
   const unindexed = people.filter((c) => c.resume?.kind === 'pdf' && !c.resumeText);
@@ -55,11 +65,14 @@ export default function Candidates({ role, people, view, setView, reload, review
       {inviting && <InviteBox roleId={role.id} close={() => setInviting(false)} reload={reload} />}
       <div className="card table-card">
         <div className="table-head">
+          {(exported.url || exported.error) && <p className={exported.error ? 'err' : 'ok'} role="status">{exported.error || <>Exported to Google Sheets. <a href={exported.url} target="_blank" rel="noopener noreferrer">Open the sheet</a></>}</p>}
           <div className="toolbar">
             <input placeholder="Search name, skill, location or anything in resumes" value={view.q} onChange={(e) => set({ q: e.target.value })} />
             <span className="sp" />
             <button className="p" title="Applicant list, resume tabs and side-by-side compare" onClick={() => review((shown.find((c) => c.resume) || shown[0])?.id)}>Review resumes</button>
             <button title="Email applicants an invitation to the hiring-team conversation" onClick={() => setInviting(true)}>✉ Invite to conversation</button>
+            <a className="btn" href={`/api/roles/${role.id}/export.csv`} title="Download every candidate of this role as a file you can open in Excel">⬇ Download CSV</a>
+            <button disabled={!!exported.busy} title="Send every candidate of this role to a new Google Sheet in your Drive" onClick={sheets}>{exported.busy ? 'Exporting…' : 'Export to Google Sheets'}</button>
           </div>
           <div className="filters">
             <div className="chips">{FILTERS.map(([key, label]) => <button key={key} className={'chip ' + (view.filter === key ? 'on' : '')} onClick={() => set({ filter: key })}>{label}</button>)}</div>
