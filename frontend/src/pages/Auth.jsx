@@ -29,42 +29,76 @@ const boxFor = (code) => {
 const STEPS = [
   ['01', 'Tell us the role', 'A short hiring-manager form: skills, experience, location, pay, assignment.'],
   ['02', 'Find candidates', 'Apply page on Google Jobs, free portals, and a sourcing copilot you approve.'],
-  ['03', 'Run your journey', 'One click sends each applicant a personal intro on your WhatsApp or email, asking for exactly what that role needs. Then your stages, assignments and ranked candidates with clear reasons.'],
+  ['03', 'Run your journey', 'One click sends each applicant a personal intro on your WhatsApp or email, asking for exactly what that role needs.'],
   ['04', 'Pay per hire', 'Free to start. Rs 4,999 only when a hire joins, or a flat monthly plan.'],
+  ['05', 'Post everywhere, once', 'Your apply page is listed on Google Jobs, and ready-made posts for LinkedIn, Telegram and free job portals are one click away.'],
+  ['06', 'Ranked, with reasons', 'Every applicant gets a score and the reasons behind it, so you see who fits and why, not just a number.'],
+  ['07', 'Screening that checks itself', 'Must-have requirements, knowledge questions and assignments are checked for you, with a pass mark you set.'],
+  ['08', 'Messages that go out for you', 'Move a candidate to Shortlisted, Interview or Offer and the right message goes by email and WhatsApp, only with their consent.'],
+  ['09', 'Interviews without the chasing', 'Pick a time, get a Google Meet link, send it in one click, and reminders go out a day and an hour before.'],
+  ['10', 'Source people, then approve', 'Search job feeds and GitHub, or import profiles. Nobody is contacted until you approve.'],
+  ['11', 'A page for every candidate', 'Candidates see their status, upload a resume, answer questions and ask about the role on their own page.'],
+  ['12', 'Your data stays yours', 'Repeat applicants are flagged, and everything can be downloaded or sent to Google Sheets whenever you want.'],
 ];
 
-// the four steps, as a row that scrolls sideways: swipe, drag, or use the arrows
+// the steps as a loop with no start and no end: it drifts by itself, pauses when you touch it, and can be dragged or swiped
 function HowItWorks() {
   const track = useRef(null);
-  const drag = useRef(null);
-  const [edge, setEdge] = useState({ start: true, end: false });
-  const measure = () => {
+  useEffect(() => {
     const t = track.current;
-    if (t) setEdge({ start: t.scrollLeft < 8, end: t.scrollLeft + t.clientWidth >= t.scrollWidth - 8 });
-  };
-  useEffect(() => { measure(); window.addEventListener('resize', measure); return () => window.removeEventListener('resize', measure); }, []);
-  const slide = (dir) => {
-    const t = track.current;
-    const card = t.querySelector('.how-card');
-    t.scrollBy({ left: dir * (card.offsetWidth + 16), behavior: 'smooth' });
-  };
-  const stop = () => { drag.current = null; track.current?.classList.remove('dragging'); };
+    if (!t) return undefined;
+    const st = { x: 0, loop: 0, paused: false, drag: null, resume: 0 };
+    const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const cards = () => t.querySelectorAll('.how-card');
+    // the same cards three times; one set is `loop` pixels wide, and we stay in the middle set
+    const norm = (v) => (st.loop ? st.loop + ((((v - st.loop) % st.loop) + st.loop) % st.loop) : v);
+    const measure = () => {
+      const all = cards();
+      st.loop = all[STEPS.length].offsetLeft - all[0].offsetLeft;
+      st.x = norm(t.scrollLeft || st.loop);
+      t.scrollLeft = st.x;
+    };
+    measure();
+    let last = performance.now();
+    let frame = requestAnimationFrame(function tick(now) {
+      const dt = Math.min(now - last, 100) / 1000;
+      last = now;
+      if (!calm && !st.paused && !st.drag && st.loop) {
+        st.x = norm(st.x + 38 * dt);
+        t.scrollLeft = st.x;
+      }
+      frame = requestAnimationFrame(tick);
+    });
+    const onScroll = () => {
+      if (Math.abs(t.scrollLeft - st.x) > 2) { // moved by the person (swipe, wheel, keys), not by us
+        st.x = norm(t.scrollLeft);
+        if (Math.abs(st.x - t.scrollLeft) > 0.5) t.scrollLeft = st.x;
+      }
+    };
+    const pause = () => { clearTimeout(st.resume); st.paused = true; };
+    const play = (wait = 0) => { clearTimeout(st.resume); st.resume = setTimeout(() => { st.paused = false; }, wait); };
+    const down = (e) => { if (e.pointerType === 'mouse') st.drag = { x: e.clientX, left: st.x }; };
+    const move = (e) => {
+      if (!st.drag) return;
+      const moved = e.clientX - st.drag.x;
+      if (Math.abs(moved) > 4) t.classList.add('dragging');
+      st.x = norm(st.drag.left - moved);
+      t.scrollLeft = st.x;
+    };
+    const up = () => { st.drag = null; t.classList.remove('dragging'); };
+    const handlers = [['scroll', onScroll], ['mouseenter', pause], ['mouseleave', () => { up(); play(); }], ['focusin', pause], ['focusout', () => play()],
+      ['touchstart', pause], ['touchend', () => play(2500)], ['touchcancel', () => play(2500)], ['pointerdown', down], ['pointermove', move], ['pointerup', up]];
+    handlers.forEach(([name, fn]) => t.addEventListener(name, fn, { passive: true }));
+    const watch = new ResizeObserver(measure);
+    watch.observe(t);
+    return () => { cancelAnimationFrame(frame); clearTimeout(st.resume); watch.disconnect(); handlers.forEach(([name, fn]) => t.removeEventListener(name, fn)); };
+  }, []);
   return (
     <section className="how" id="how" aria-label="What Hirewith does">
-      {!edge.start && <button type="button" className="how-arrow prev" aria-label="Previous" onClick={() => slide(-1)}>‹</button>}
-      {!edge.end && <button type="button" className="how-arrow next" aria-label="Next" onClick={() => slide(1)}>›</button>}
-      <div className="how-track" ref={track} tabIndex={0} onScroll={measure}
-        onPointerDown={(e) => { if (e.pointerType === 'mouse') { drag.current = { x: e.clientX, left: track.current.scrollLeft }; } }}
-        onPointerMove={(e) => {
-          if (!drag.current) return;
-          const moved = e.clientX - drag.current.x;
-          if (Math.abs(moved) > 4) track.current.classList.add('dragging');
-          track.current.scrollLeft = drag.current.left - moved;
-        }}
-        onPointerUp={stop} onPointerLeave={stop}>
-        {STEPS.map(([n, title, text]) => (
-          <div key={n} className="how-card"><span className="how-num">{n}</span><h3>{title}</h3><p>{text}</p></div>
-        ))}
+      <div className="how-track" ref={track} tabIndex={0}>
+        {[0, 1, 2].map((copy) => STEPS.map(([n, title, text]) => (
+          <div key={copy + n} className="how-card" aria-hidden={copy ? 'true' : undefined}><span className="how-num">{n}</span><h3>{title}</h3><p>{text}</p></div>
+        )))}
       </div>
     </section>
   );
