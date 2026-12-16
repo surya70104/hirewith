@@ -8,7 +8,7 @@ from fastapi import Depends, Request, Response
 from sqlalchemy import func, select
 
 from .core import PLANS, Throttle, now, now_ms, token_hash
-from .db import ApiKey, Candidate, Company, Hire, LoginSession, Role, Session
+from .db import ApiKey, Candidate, Company, Hire, LoginSession, Role, Session, SessionInfo
 
 COOKIE = "wh_sess"
 MAX_AGE = 14 * 86400
@@ -65,9 +65,18 @@ def public_company(co: Company) -> dict:
     return {"id": co.id, "name": co.name, "email": co.email, "settings": {}}
 
 
-def start_session(db, response: Response, co: Company) -> dict:
+def device_of(agent: str) -> str:
+    browser = next((n for k, n in (("Edg/", "Edge"), ("OPR/", "Opera"), ("Firefox/", "Firefox"), ("Chrome/", "Chrome"), ("Safari/", "Safari")) if k in agent), "Browser")
+    system = next((n for k, n in (("Windows", "Windows"), ("Android", "Android"), ("iPhone", "iPhone"), ("iPad", "iPad"), ("Mac OS", "Mac"), ("Linux", "Linux")) if k in agent), "unknown system")
+    return f"{browser} on {system}"
+
+
+def start_session(db, response: Response, co: Company, request: Request | None = None) -> dict:
     token = secrets.token_hex(24)
     db.add(LoginSession(token_hash=token_hash(token), company_id=co.id, created_ms=now_ms()))
+    if request is not None:
+        db.flush()
+        db.add(SessionInfo(token_hash=token_hash(token), device=device_of(request.headers.get("user-agent", ""))[:80], ip=client(request)[:64]))
     db.commit()
     response.set_cookie(COOKIE, token, max_age=MAX_AGE, httponly=True, samesite="lax", secure=BASE_URL.startswith("https"))
     return {"company": public_company(co)}

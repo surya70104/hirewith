@@ -10,7 +10,8 @@ import time
 import httpx
 from fastapi import APIRouter, Depends
 
-from .company import masked, save_settings, settings_of
+from . import notify
+from .company import logo_version, masked, save_settings, settings_of
 from .core import new_id, now
 from .db import Alert, Company, Session
 from .deps import ApiError, database, plan_of, signed_in
@@ -139,8 +140,10 @@ def _send_alert(alert_id: str, text: str) -> None:
             db.commit()
 
 
-def alert_desk(db, text: str) -> None:
-    """Keeps the alert for the admin page, and sends it to the hiring desk when a number is configured."""
+def alert_desk(db, text: str, company_id: str = "", kind: str = "") -> None:
+    """Keeps the alert for the admin page, and sends it to the hiring desk when a number is configured. With a company and a kind, that company is told by email if it asked to be."""
+    if company_id and kind:
+        notify.company(db, company_id, kind, text.splitlines()[0][:120], text)
     alert_id, ts, text = new_id("al_"), now(), text[:1500]
     db.add(Alert(id=alert_id, ts=ts, data={"ts": ts, "text": text, "status": "off"}))
     if desk_ready() and WA_TO:
@@ -172,7 +175,7 @@ class TestMail(Body):
 
 
 def company_json(co: Company, s: dict) -> dict:
-    return {"id": co.id, "name": co.name, "email": co.email, "settings": masked(s)}
+    return {"id": co.id, "name": co.name, "email": co.email, "logo": logo_version(s), "settings": masked(s)}
 
 
 def reply_settings(co: Company, s: dict) -> dict:

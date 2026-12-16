@@ -234,4 +234,12 @@ class GoogleAccount(Base):
     refresh_token: Mapped[str] = mapped_column(String(2000))
     email: Mapped[str] = mapped_column(String(254))
 
+class SessionInfo(Base):
+    """Which browser a sign-in belongs to, so the owner can recognise it on the Account page."""
+
+    __tablename__ = "session_info"
+    token_hash: Mapped[str] = mapped_column(ForeignKey("sessions.token_hash", ondelete="CASCADE"), primary_key=True)
+    device: Mapped[str] = mapped_column(String(80), default="")
+    ip: Mapped[str] = mapped_column(String(64), default="")
+
 Base.metadata.create_all(engine)

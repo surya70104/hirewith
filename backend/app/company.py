@@ -1,10 +1,18 @@
 """Per-company settings: mail and WhatsApp keys, LinkedIn limits, the calendar feed secret."""
+import hashlib
+
 from sqlalchemy.orm import Session
 
 from .db import CompanySettings
 from .vault import seal, unseal
 
 SECRET = ("key", "token", "secret")
+
+
+def logo_version(s: dict) -> str:
+    """Changes when the logo does, so browsers fetch the new one."""
+    logo = s.get("logo")
+    return hashlib.sha1(logo["b64"].encode()).hexdigest()[:8] if isinstance(logo, dict) and logo.get("b64") else ""
 
 
 def secret(name: str) -> bool:

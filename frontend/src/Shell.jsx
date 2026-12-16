@@ -23,7 +23,7 @@ export default function Shell({ me, view, go, signOut }) {
         <small>{usage.used.roles}/{usage.limits.roles} roles · {usage.used.candidates}/{usage.limits.candidates} candidates{usage.hiresThisMonth > 0 && ` · hires this month ${usage.hiresThisMonth}`}</small>
       </a>
       <div className="side-user">
-        <span className="avatar">{company.name.slice(0, 3)}</span>
+        {company.logo ? <img className="avatar logo-img" alt="" src={`/api/public/logo/${company.id}?v=${company.logo}`} /> : <span className="avatar">{company.name.slice(0, 3)}</span>}
         <span id="who">{company.name}</span>
         <button id="out" title="Sign out" aria-label="Sign out" onClick={signOut}><Icon name="out" /></button>
       </div>

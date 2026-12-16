@@ -11,7 +11,7 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import delete, select
 
-from . import admin, applicants, candidates, exporting, extras, google, messaging, scheduling, sharing, sourcing, telegram
+from . import account, admin, applicants, candidates, exporting, extras, google, messaging, scheduling, sharing, sourcing, telegram
 from .company import settings_of
 from .core import (DEFAULT_INTRO, DEFAULT_JOURNEY, FORM_KEYS, PLANS, check_password, hash_password, new_id, now,
                    slugify, suggest_intro_details, token_hash)
@@ -150,7 +150,7 @@ def register(body: Register, request: Request, response: Response, db=Depends(da
             co.plan = invite.plan
     db.add(co)
     db.flush()
-    reply = start_session(db, response, co)
+    reply = start_session(db, response, co, request)
     admin.crm_lead({"name": co.name, "email": co.email, "company_name": co.name, "source": "Hirewith",
                     "notes": f"Signed up for Hirewith on the {plan_of(co)['name']} plan", "custom_fields": {"product_interest": "hiring"}},
                    ["src:signup", "plan:" + co.plan, "customer"])
@@ -166,7 +166,7 @@ def login(body: Login, request: Request, response: Response, db=Depends(database
     if not co or not check_password(body.password, co.salt, co.hash):
         throttle.fail(key)
         raise ApiError(401, "wrong email or password")
-    return start_session(db, response, co)
+    return start_session(db, response, co, request)
 
 
 @app.post("/api/logout", tags=["Accounts"])
@@ -349,6 +349,7 @@ app.include_router(admin.router)
 app.include_router(extras.router)
 app.include_router(google.router)
 app.include_router(telegram.router)
+app.include_router(account.router)
 app.include_router(exporting.router)
 # Windows may not know these; browsers refuse module scripts served as plain text
 mimetypes.add_type("text/javascript", ".js")

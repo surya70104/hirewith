@@ -14,6 +14,7 @@ from sqlalchemy import delete, select
 from . import resumes
 from .core import clean, new_id, now, split_list
 from .db import BACKEND, Candidate, Company, Message, Question, Resume, Role
+from .company import logo_version, settings_of
 from .deps import ApiError, BASE_URL, client, database, plan_of, public_name, signed_in, throttle
 from .journey import change, draft_outreach, intro_message, move, talk_questions
 from .messaging import alert_desk
@@ -119,7 +120,9 @@ def public_role(slug: str, db=Depends(database)):
     role = open_role(db, slug)
     form = role.form
     # only what the public description says: scoring keywords, preferred employers and deal-breakers stay private
-    return {"title": role.title, "company": public_name(form, db.get(Company, role.company_id)), "description": form.get("description", ""),
+    co = db.get(Company, role.company_id)
+    picture = logo_version(settings_of(db, co.id)) if public_name(form, co) == co.name else ""
+    return {"title": role.title, "company": public_name(form, co), "logo": f"/api/public/logo/{co.id}?v={picture}" if picture else "", "description": form.get("description", ""),
             "location": form.get("locations", ""), "workMode": form.get("workMode", ""), "screeningQuestion": form.get("screeningQuestion", ""), "faq": role_faq(db, role.id)}
 
 
@@ -202,7 +205,7 @@ def save_application(db, role: Role, body: dict, file, link: str, name: str, ema
     ahead = next((s for s in role.journey if s.get("autoAdvanceMin") and row.data["score"] >= s["autoAdvanceMin"]), None)
     if ahead:
         move(db, co, role, row, ahead["id"], f"auto (score {row.data['score']})")
-    alert_desk(db, f"New applicant: {name}\n{role.title} · {co.name}\nScore {row.data['score']}\nReview: {BASE_URL}/")
+    alert_desk(db, f"New applicant: {name}\n{role.title} · {co.name}\nScore {row.data['score']}\nReview: {BASE_URL}/", co.id, "applicant")
     db.commit()
     return {"ok": True, "link": f"{BASE_URL}/c/{token}", "role": role.title}
 
@@ -240,7 +243,7 @@ def candidate_resume(token: str, request: Request, body: dict = Depends(read_bod
         change(row, "Resume link added", resumeUrl=link)
     role = db.get(Role, row.role_id)
     rescore(role, row)
-    alert_desk(db, f"{row.data['name']} uploaded a resume ({role.title}).\n{BASE_URL}/#role={role.id}")
+    alert_desk(db, f"{row.data['name']} uploaded a resume ({role.title}).\n{BASE_URL}/#role={role.id}", row.company_id, "activity")
     db.commit()
     return {"ok": True}
 
@@ -266,7 +269,7 @@ def candidate_knowledge(token: str, request: Request, body: dict = Depends(read_
     change(row, "Answered the hiring team's knowledge questions", screening=screening,
            text="\n\n".join(x for x in (row.data.get("text"), extra) if x)[:20000])
     rescore(role, row)
-    alert_desk(db, f"{row.data['name']} answered the knowledge questions for {role.title} (score {row.data['score']}).\n{BASE_URL}/#role={role.id}")
+    alert_desk(db, f"{row.data['name']} answered the knowledge questions for {role.title} (score {row.data['score']}).\n{BASE_URL}/#role={role.id}", row.company_id, "activity")
     db.commit()
     return {"ok": True}
 
@@ -288,7 +291,7 @@ def submit_assignment(token: str, request: Request, body: dict = Depends(read_bo
         text = norm(" ".join(a["a"] for a in answers))
         done["autoScore"] = int(sum(has_term(text, norm(k)) for k in keywords) / len(keywords) * 100 + 0.5)
     change(row, "Assignment submitted", assignment=done)
-    alert_desk(db, f"{row.data['name']} submitted the assignment.\n{BASE_URL}/#role={row.role_id}")
+    alert_desk(db, f"{row.data['name']} submitted the assignment.\n{BASE_URL}/#role={row.role_id}", row.company_id, "activity")
     db.commit()
     return {"ok": True}
 
@@ -307,7 +310,7 @@ def candidate_talk(token: str, request: Request, body: dict = Depends(read_body)
         if q["required"] and len(answers[i]["a"]) < 40:
             raise ApiError(400, f"Please answer question {i + 1} in a few sentences (at least 40 characters). Specific examples help most.")
     change(row, "Shared the hiring-team conversation", talk={"answers": answers, "submittedAt": now()})
-    alert_desk(db, f"{row.data['name']} ({role.title}, score {row.data.get('score')}) answered the hiring-team questions.")
+    alert_desk(db, f"{row.data['name']} ({role.title}, score {row.data.get('score')}) answered the hiring-team questions.", row.company_id, "activity")
     db.commit()
     return {"ok": True}
 
@@ -327,7 +330,7 @@ def candidate_question(token: str, request: Request, body: dict = Depends(read_b
         "id": question_id, "companyId": row.company_id, "roleId": row.role_id, "candidateId": row.id, "q": text, "a": "",
         "status": "open", "public": True, "ts": ts}))
     change(row, "Asked a question: " + text[:80])
-    alert_desk(db, f"Question from {row.data['name']}:\n\"{text}\"\nAnswer it: {BASE_URL}/")
+    alert_desk(db, f"Question from {row.data['name']}:\n\"{text}\"\nAnswer it: {BASE_URL}/", row.company_id, "question")
     db.commit()
     return {"ok": True}
 
@@ -343,7 +346,7 @@ def remove_candidates(db, *where) -> None:
 @router.delete("/api/public/cand/{token}", tags=["Candidate page"])
 def withdraw(token: str, db=Depends(database)):
     row = by_token(db, token)
-    alert_desk(db, f"{row.data['name']} withdrew and deleted their data.")
+    alert_desk(db, f"{row.data['name']} withdrew and deleted their data.", row.company_id, "withdrew")
     remove_candidates(db, Candidate.id == row.id)
     db.commit()
     return {"ok": True}

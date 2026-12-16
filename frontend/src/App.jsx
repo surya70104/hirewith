@@ -103,7 +103,7 @@ function Workspace() {
         {view.name === 'roles' && <Roles go={go} />}
         {view.name === 'role' && !view.id && <RoleForm go={go} changed={refresh} company={me.company} />}
         {view.name === 'role' && view.id && <RolePage key={view.id} id={view.id} me={me} start={view.tab} go={go} changed={refresh} />}
-        {view.name === 'account' && <Account me={me} go={go} />}
+        {view.name === 'account' && <Account me={me} go={go} changed={refresh} />}
         {view.name === 'calendar' && <Calendar go={go} />}
         {view.name === 'interviews' && <Interviews go={go} />}
         {view.name === 'settings' && <Settings me={me} go={go} saved={refresh} />}

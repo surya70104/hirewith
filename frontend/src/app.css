@@ -39,3 +39,8 @@ dialog.preview::backdrop{background:rgba(15,23,42,.45)}
 .sticky-bar{flex-wrap:wrap}
 .ph button.back{display:inline-block;margin-bottom:8px;padding:5px 12px;font-size:13px}
 .sendbox{display:flex;flex-direction:column;gap:8px;margin:6px 0;padding:12px}.sendbox .check{margin:0}.sendbox button{align-self:flex-start}
+
+.logo-img{object-fit:cover;background:#fff}.logo-big{width:64px;height:64px;border-radius:12px;object-fit:contain;border:1px solid var(--line);background:#fff}.co-logo{max-height:56px;max-width:200px;display:block;margin-bottom:10px;object-fit:contain}
+.actions-l{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}.actions-l label.btn{cursor:pointer;margin:0}
+.conn{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--line)}.conn:first-of-type{border-top:0}.conn .grow{flex:1;min-width:0}.conn button{flex:0 0 auto}
+.dot{width:10px;height:10px;border-radius:50%;background:#c9ced6;flex:0 0 auto}.dot.on{background:#1a9a5a}

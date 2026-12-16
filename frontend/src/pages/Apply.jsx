@@ -72,6 +72,7 @@ export default function Apply({ slug }) {
   }
   return (
     <PublicPage>
+      {role.logo && <img className="co-logo" alt="" src={role.logo} />}
       <h2>{role.title}</h2>
       <p className="m">{role.company} · {role.location} {role.workMode}</p>
       <pre>{role.description}</pre>
