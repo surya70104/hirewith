@@ -42,8 +42,10 @@ const STEPS = [
 ];
 
 // the steps as a loop with no start and no end: it drifts by itself, pauses when you touch it, and can be dragged or swiped
-function HowItWorks() {
+function HowItWorks({ frozen }) {
   const track = useRef(null);
+  const hold = useRef(false);
+  hold.current = frozen; // a sign in, sign up or request box is open: the loop stands still until it closes
   useEffect(() => {
     const t = track.current;
     if (!t) return undefined;
@@ -63,7 +65,7 @@ function HowItWorks() {
     let frame = requestAnimationFrame(function tick(now) {
       const dt = Math.min(now - last, 100) / 1000;
       last = now;
-      if (!calm && !st.paused && !st.drag && st.loop) {
+      if (!calm && !hold.current && !st.paused && !st.drag && st.loop) {
         st.x = norm(st.x + 38 * dt);
         t.scrollLeft = st.x;
       }
@@ -151,7 +153,7 @@ export default function Auth({ onSignedIn }) {
           <div className="cta"><a className="btn glow" href="#signup">{code ? 'Create your account' : 'Get started'} →</a><a className="btn soft" href="/pricing">See pricing</a></div>
         </div>
       </section>
-      <HowItWorks />
+      <HowItWorks frozen={!!box} />
       {box && (
         <div className="modal" role="dialog" aria-modal="true" aria-label={box === 'signin' ? 'Sign in' : box === 'signup' ? 'Sign up' : 'Request access'}>
           <div className="modal-back" onClick={close} />
