@@ -321,12 +321,12 @@ export default function Auth({ onSignedIn }) {
         </div>
         <ProductPreview frozen={!!box} />
       </section>
-      <HowItWorks frozen={!!box} />
       <section className="closer" aria-label="Get started">
         <h2>Ready to hire faster?</h2>
         <p>Start free. Pay only when a hire joins.</p>
         <div className="closer-btns"><a className="btn closer-main" href="#signup">Get started →</a></div>
       </section>
+      <HowItWorks frozen={!!box} />
       {box && (
         <div className="modal" role="dialog" aria-modal="true" aria-label={{ signin: 'Sign in', signup: 'Sign up', request: 'Request access', pricing: 'Pricing' }[box]}>
           <div className="modal-back" onClick={close} />
