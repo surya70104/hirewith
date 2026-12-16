@@ -14,14 +14,14 @@ const features = (p) => [
   p.whatsapp ? 'WhatsApp and email messages' : 'Email messages',
 ];
 
-export default function Pricing() {
+// The plans and prices. On the front page they open in a box (onPick then takes the plan to the request-access form); /pricing is the same on a page of its own.
+export function PricingBody({ onPick }) {
   const [plans, setPlans] = useState(null);
   const [error, setError] = useState('');
   useEffect(() => { api('GET', '/public/plans').then(setPlans).catch(() => setError('Prices could not load. Please refresh the page.')); }, []);
+  const pick = (id) => (onPick ? (e) => { e.preventDefault(); onPick(id); } : undefined);
   return (
     <>
-      <header className="top"><a className="brand" href="/"><img src="/logo.svg" alt="" />Hirewith<small>by Whhoohh</small></a><span className="sp" /><a href="/#how">How it works</a><a href="/pricing">Pricing</a><a className="btn" href="/#auth">Sign in</a></header>
-      <main className="wrap pricing">
         <h1>Hire faster. Pay when it works.</h1>
         <p className="hint">Start free. A recruiter agency in Hyderabad typically charges around 8.33% of annual CTC per hire (about Rs 45,000 on a Rs 5.4 LPA role). Hirewith costs a fraction of that.</p>
         <p className="err" role="alert">{error}</p>
@@ -34,24 +34,34 @@ export default function Pricing() {
                 <div className="price">{amount} <small>{per}</small></div>
                 <p className="hint">{p.blurb}</p>
                 <ul>{features(p).map((f) => <li key={f}>{f}</li>)}</ul>
-                <a className="btn p" href={`/?plan=${p.id}#request`}>{p.price || p.perHire ? 'Request access' : 'Start free'}</a>
+                <a className="btn p" href={`/?plan=${p.id}#request`} onClick={pick(p.id)}>{p.price || p.perHire ? 'Request access' : 'Start free'}</a>
               </div>
             );
           })}
         </div>
         <div className="card"><b>What counts as a hire?</b> A candidate you move to the Joined stage. Billed monthly by invoice (UPI or bank transfer). No setup fee, cancel any time.</div>
-        <div className="card"><b>Partners of Whhoohh Path:</b> ask us for partner terms. <a href="/?plan=agency#request">Request partner terms</a>.</div>
+        <div className="card"><b>Partners of Whhoohh Path:</b> ask us for partner terms. <a href="/?plan=agency#request" onClick={pick('agency')}>Request partner terms</a>.</div>
+    </>
+  );
+}
+
+export default function Pricing() {
+  return (
+    <>
+      <header className="top"><a className="brand" href="/"><img src="/logo.svg" alt="" />Hirewith<small>by Whhoohh</small></a><span className="sp" /><a href="/#how">How it works</a><a href="/pricing">Pricing</a><a className="btn" href="/#auth">Sign in</a></header>
+      <main className="wrap pricing">
+        <PricingBody />
         <Legal />
       </main>
     </>
   );
 }
 
-export function Legal() {
+export function Legal({ pricing = '/pricing' }) {
   return (
     <p className="legal hint">
       Hirewith is a product of <a href="https://www.whhoohh.com">Whhoohh Path LLP</a>. Candidate data is processed only for the hiring you start, with consent.<br />
-      <a href="/pricing">Pricing</a> · <a href="/#request">Request access</a> · <a href="https://www.whhoohh.com/contact">Contact</a> · <a href="https://www.whhoohh.com/legal/privacy">Privacy</a> · <a href="https://www.whhoohh.com/legal/terms">Terms</a> · <a href="https://www.whhoohh.com/legal/refunds">Refunds</a> · <a href="https://social.whhoohh.com">Whhoohh Social</a>
+      <a href={pricing}>Pricing</a> · <a href="/#request">Request access</a> · <a href="https://www.whhoohh.com/contact">Contact</a> · <a href="https://www.whhoohh.com/legal/privacy">Privacy</a> · <a href="https://www.whhoohh.com/legal/terms">Terms</a> · <a href="https://www.whhoohh.com/legal/refunds">Refunds</a> · <a href="https://social.whhoohh.com">Whhoohh Social</a>
     </p>
   );
 }

@@ -2,7 +2,7 @@
 // The address says which: /#auth, /#signup, /#request. Invite links (/signup?code=) open sign up. No hash and no invite: no box.
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api.js';
-import { Legal } from './Pricing.jsx';
+import { Legal, PricingBody } from './Pricing.jsx';
 import RequestAccess from './RequestAccess.jsx';
 
 function Password({ id, label, value, onChange, onEnter, autoComplete }) {
@@ -23,6 +23,7 @@ const boxFor = (code) => {
   if (hash === '#request') return 'request';
   if (hash === '#signup') return 'signup';
   if (hash === '#auth') return 'signin';
+  if (hash === '#pricing') return 'pricing';
   return !hash && (code || window.location.pathname === '/signup') ? 'signup' : '';
 };
 
@@ -118,6 +119,8 @@ export default function Auth({ onSignedIn }) {
     return () => window.removeEventListener('hashchange', change);
   }, [code]);
   useEffect(() => { if (window.location.hash === '#how') document.getElementById('how')?.scrollIntoView(); }, []);
+  // a plan was chosen in the prices box: on to the request form with that plan chosen
+  const pick = (id) => { window.history.replaceState(null, '', `/?plan=${id}`); window.location.hash = '#request'; };
   const close = () => { window.history.replaceState(null, '', window.location.pathname); setErrors({}); setBox(''); };
   useEffect(() => {
     if (!box) return undefined;
@@ -150,15 +153,16 @@ export default function Auth({ onSignedIn }) {
           <span className="tag">Hirewith by Whhoohh</span>
           <h1>Hire the right people, fast.<br />Pay when it works.</h1>
           <p>Define your hiring journey once. Hirewith publishes your role to Google Jobs and free portals, scores applicants, sends assignments, and messages candidates on email and WhatsApp, with consent.</p>
-          <div className="cta"><a className="btn glow" href="#signup">{code ? 'Create your account' : 'Get started'} →</a><a className="btn soft" href="/pricing">See pricing</a></div>
+          <div className="cta"><a className="btn glow" href="#signup">{code ? 'Create your account' : 'Get started'} →</a><a className="btn soft" href="#pricing">See pricing</a></div>
         </div>
       </section>
       <HowItWorks frozen={!!box} />
       {box && (
-        <div className="modal" role="dialog" aria-modal="true" aria-label={box === 'signin' ? 'Sign in' : box === 'signup' ? 'Sign up' : 'Request access'}>
+        <div className="modal" role="dialog" aria-modal="true" aria-label={{ signin: 'Sign in', signup: 'Sign up', request: 'Request access', pricing: 'Pricing' }[box]}>
           <div className="modal-back" onClick={close} />
-          <div className={'modal-box' + (box === 'request' ? ' wide' : '')} id="auth">
+          <div className={'modal-box' + (box === 'request' ? ' wide' : box === 'pricing' ? ' xl' : '')} id="auth">
             <button type="button" className="modal-x" aria-label="Close" onClick={close}>×</button>
+        {box === 'pricing' && <div className="pricing"><PricingBody onPick={pick} /></div>}
         {box === 'signin' && (
           <div className="card" key="signin">
             <h2>Sign in</h2>
@@ -193,7 +197,7 @@ export default function Auth({ onSignedIn }) {
           </div>
         </div>
       )}
-      <Legal />
+      <Legal pricing="#pricing" />
     </>
   );
 }
