@@ -2,7 +2,7 @@
 // The address says which: /#auth, /#signup, /#request. Invite links (/signup?code=) open sign up. No hash and no invite: no box.
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api.js';
-import { Legal, PricingBox } from './Pricing.jsx';
+import { PricingBox } from './Pricing.jsx';
 import RequestAccess from './RequestAccess.jsx';
 
 function Password({ id, label, value, onChange, onEnter, autoComplete }) {
@@ -151,14 +151,14 @@ function ProductPreview({ frozen }) {
             <div className={'pv-row pv-new' + (panelOn ? ' on' : '') + (rowIn ? ' in' : '')}>
               <span className="pv-av">AK</span>
               <span className="pv-who"><b>Asha Kumar {!now.open && <em className="pv-fresh">New</em>}</b><small>Python Developer · Hyderabad</small></span>
-              <span className={'pv-stage' + (hired ? ' hired' : '')}>{stage}</span>
+              <span className={'pv-stage s-' + stage.toLowerCase()}>{stage}</span>
               <span className="pv-score hi">{score}</span>
             </div>
             {OTHERS.map(([ini, name, sub, sc, st, tone]) => (
               <div key={name} className="pv-row">
                 <span className="pv-av">{ini}</span>
                 <span className="pv-who"><b>{name}</b><small>{sub}</small></span>
-                <span className="pv-stage">{st}</span>
+                <span className={'pv-stage s-' + st.toLowerCase()}>{st}</span>
                 <span className={'pv-score ' + tone}>{sc}</span>
               </div>
             ))}
@@ -169,8 +169,8 @@ function ProductPreview({ frozen }) {
             <div className="pv-steps">{JOURNEY.map((j, i) => <span key={j} className={i < at || (hired && i === at) ? 'done' : i === at ? 'now' : ''}><i />{j}</span>)}</div>
             <div className="pv-act">
               <div className="pv-selwrap">
-                <div className="pv-sel"><small>Stage</small><b>{pick}</b><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6" /></svg></div>
-                {menu && <div className="pv-menu">{JOURNEY.map((j) => <div key={j} className={'pv-opt' + (j === pick ? ' cur' : '')} data-o={j}>{j}</div>)}</div>}
+                <div className="pv-sel"><small>Stage</small><b className={'s-' + pick.toLowerCase()}>{pick}</b><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6" /></svg></div>
+                {menu && <div className="pv-menu">{JOURNEY.map((j) => <div key={j} className={'pv-opt s-' + j.toLowerCase() + (j === pick ? ' cur' : '')} data-o={j}>{j}</div>)}</div>}
               </div>
               <div className={'pv-move' + (pick !== stage ? ' ready' : '')}>Move</div>
               <span className="pv-hint">{pick !== stage ? 'Moving sends that stage\u2019s message.' : ''}</span>
@@ -204,6 +204,24 @@ function ProductPreview({ frozen }) {
     </div>
   );
 }
+
+// a colour and a small icon for each of the twelve cards
+const ACCENTS = [['#2563EB', '#EFF6FF'], ['#7C3AED', '#F3EEFF'], ['#0D9488', '#E3F8F5'], ['#D97706', '#FFF4DB'], ['#E11D48', '#FFEBF0'], ['#4F46E5', '#EEF0FF'],
+  ['#16A34A', '#E8F8EE'], ['#0284C7', '#E6F4FC'], ['#DB2777', '#FDEAF4'], ['#EA580C', '#FFEFE4'], ['#0891B2', '#E3F6FA'], ['#475569', '#EEF1F5']];
+const ICONS = [
+  <><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" /><path d="M14 3v5h5M9 13h6M9 17h6" /></>,
+  <><circle cx="9" cy="8" r="3.2" /><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6" /><circle cx="17.5" cy="9" r="2.5" /><path d="M17 14.2c2.4.3 4 2.2 4 4.8" /></>,
+  <><rect x="3" y="4" width="6" height="6" rx="1.5" /><rect x="15" y="14" width="6" height="6" rx="1.5" /><path d="M9 7h3a3 3 0 0 1 3 3v4" /></>,
+  <><path d="M4 7a2 2 0 0 1 2-2h11v4" /><path d="M4 7v10a2 2 0 0 0 2 2h13a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1H6a2 2 0 0 1-2-2z" /><circle cx="16.5" cy="14" r="1.2" /></>,
+  <><path d="M3 11v2a1 1 0 0 0 1 1h2l5 4V6L6 10H4a1 1 0 0 0-1 1z" /><path d="M15 9a4 4 0 0 1 0 6M17.5 6.5a8 8 0 0 1 0 11" /></>,
+  <path d="M5 20V10M12 20V4M19 20v-7" />,
+  <><path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z" /><path d="m9 12 2 2 4-4" /></>,
+  <><path d="M21 3 3 10.5l7 2.5 2.5 7z" /><path d="m10 13 11-10" /></>,
+  <><rect x="3" y="6" width="13" height="12" rx="2.5" /><path d="m16 10.5 5-3v9l-5-3z" /></>,
+  <><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20c0-3.6 2.9-6.5 6.5-6.5S15.5 16.4 15.5 20M19 8v6M16 11h6" /></>,
+  <><rect x="3" y="4" width="18" height="16" rx="2.5" /><circle cx="9" cy="11" r="2.2" /><path d="M5.5 17c.5-2 2-3 3.5-3s3 1 3.5 3M14.5 9.5h4M14.5 13h4" /></>,
+  <><rect x="4.5" y="10.5" width="15" height="10" rx="2.5" /><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5" /></>,
+];
 
 // the steps as a loop with no start and no end: it drifts by itself, pauses when you touch it, and can be dragged or swiped
 function HowItWorks({ frozen }) {
@@ -262,11 +280,32 @@ function HowItWorks({ frozen }) {
   return (
     <section className="how" id="how" aria-label="What Hirewith does">
       <div className="how-track" ref={track} tabIndex={0}>
-        {[0, 1, 2].map((copy) => STEPS.map(([n, title, text]) => (
-          <div key={copy + n} className="how-card" aria-hidden={copy ? 'true' : undefined}><span className="how-num">{n}</span><h3>{title}</h3><p>{text}</p></div>
+        {[0, 1, 2].map((copy) => STEPS.map(([n, title, text], i) => (
+          <div key={copy + n} className="how-card" style={{ '--ac': ACCENTS[i][0], '--acbg': ACCENTS[i][1] }} aria-hidden={copy ? 'true' : undefined}>
+            <span className="how-ic"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{ICONS[i]}</svg></span>
+            <span className="how-n">{n}</span><h3>{title}</h3><p>{text}</p>
+          </div>
         )))}
       </div>
     </section>
+  );
+}
+
+function SiteFooter() {
+  const year = new Date().getFullYear();
+  return (
+    <footer className="foot">
+      <div className="foot-in">
+        <div className="foot-brand">
+          <a className="foot-logo" href="/"><img src="/logo.svg" alt="" />Hirewith<small>by Whhoohh</small></a>
+          <p>The hiring workspace that scores your applicants, messages them with their consent, and books the interviews. Free to start.</p>
+        </div>
+        <nav aria-label="Product"><h4>Product</h4><a href="#pricing">Pricing</a><a href="#signup">Sign up</a><a href="#auth">Sign in</a><a href="#request">Request access</a></nav>
+        <nav aria-label="Company"><h4>Company</h4><a href="https://www.whhoohh.com">Whhoohh Path LLP</a><a href="https://www.whhoohh.com/contact">Contact</a><a href="https://social.whhoohh.com">Whhoohh Social</a></nav>
+        <nav aria-label="Legal"><h4>Legal</h4><a href="https://www.whhoohh.com/legal/privacy">Privacy</a><a href="https://www.whhoohh.com/legal/terms">Terms</a><a href="https://www.whhoohh.com/legal/refunds">Refunds</a></nav>
+      </div>
+      <div className="foot-bar"><span>© {year} Whhoohh Path LLP. Hirewith is a product of Whhoohh Path LLP.</span><span>Candidate data is processed only for the hiring you start, with consent.</span></div>
+    </footer>
   );
 }
 
@@ -367,7 +406,7 @@ export default function Auth({ onSignedIn }) {
           </div>
         </div>
       )}
-      <Legal pricing="#pricing" />
+      <SiteFooter />
     </>
   );
 }
