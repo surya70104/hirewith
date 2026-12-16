@@ -2,7 +2,7 @@
 // The address says which: /#auth, /#signup, /#request. Invite links (/signup?code=) open sign up. No hash and no invite: no box.
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api.js';
-import { Legal, PricingBody } from './Pricing.jsx';
+import { Legal, PricingBox } from './Pricing.jsx';
 import RequestAccess from './RequestAccess.jsx';
 
 function Password({ id, label, value, onChange, onEnter, autoComplete }) {
@@ -161,8 +161,8 @@ export default function Auth({ onSignedIn }) {
         <div className="modal" role="dialog" aria-modal="true" aria-label={{ signin: 'Sign in', signup: 'Sign up', request: 'Request access', pricing: 'Pricing' }[box]}>
           <div className="modal-back" onClick={close} />
           <div className={'modal-box' + (box === 'request' ? ' wide' : box === 'pricing' ? ' xl' : '')} id="auth">
-            <button type="button" className="modal-x" aria-label="Close" onClick={close}>×</button>
-        {box === 'pricing' && <div className="pricing"><PricingBody onPick={pick} compact /></div>}
+            {box !== 'pricing' && <button type="button" className="modal-x" aria-label="Close" onClick={close}>×</button>}
+        {box === 'pricing' && <PricingBox onPick={pick} onClose={close} />}
         {box === 'signin' && (
           <div className="card" key="signin">
             <h2>Sign in</h2>
