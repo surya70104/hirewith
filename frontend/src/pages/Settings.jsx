@@ -83,7 +83,7 @@ function Telegram({ me, saved }) {
   );
 }
 
-function Google() {
+function Google({ local }) {
   const [state, setState] = useState(null);
   const load = () => api('GET', '/google/status').then(setState).catch(() => {});
   useEffect(() => { load(); }, []);
@@ -98,7 +98,10 @@ function Google() {
         </>
       ) : (
         <>
-          <p className="hint">{state.available ? 'When you schedule an interview, Hirewith creates the event and Meet link and invites the candidate.' : 'Not switched on yet: the server needs the Google keys (HIRING_GOOGLE_CLIENT_ID and HIRING_GOOGLE_CLIENT_SECRET).'}</p>
+          <p className="hint">{state.available
+            ? 'When you schedule an interview, Hirewith creates the calendar event and the Meet link. The candidate is told only when you click Send.'
+            : local ? 'Not switched on yet: the server needs the Google keys (HIRING_GOOGLE_CLIENT_ID and HIRING_GOOGLE_CLIENT_SECRET).'
+              : 'Google Calendar and Meet is not switched on in this demo. Interviews can still be scheduled, and the Send button opens WhatsApp and email with the message ready.'}</p>
           {state.available && <div className="actions-r"><a className="btn p" href="/api/google/auth/start">Connect Google</a></div>}
         </>
       )}
@@ -143,7 +146,7 @@ export default function Settings({ me, go, saved }) {
         <div className="actions-r"><button className="p" onClick={test}>Send test WhatsApp</button></div>
       </div>
       <Telegram key={s.telegramToken || 'none'} me={me} saved={saved} />
-      <Google />
+      <Google local={/localhost|127\.0\.0\.1/.test(me.base || '')} />
       <Zoho key={s.zohoFrom || 'off'} me={me} saved={saved} />
     </>
   );

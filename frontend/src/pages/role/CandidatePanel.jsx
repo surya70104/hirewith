@@ -153,7 +153,7 @@ export default function CandidatePanel({ c, role, me, desk, reload, keyword, clo
             </div>
             <p className="hint">{sent || 'Sends a Meta-approved template from the hiring number. Replies arrive in the WhatsApp Business app.'}</p>
           </>
-        ) : <p className="hint">Add a phone number (Edit contact) to message them here.</p>) : <p className="hint">WhatsApp Cloud API is not set up on the server.</p>}
+        ) : <p className="hint">Add a phone number (Edit contact) to message them here.</p>) : <p className="hint">Sending from the hiring desk's WhatsApp number is switched off here. Use the intro and Send buttons below to open your own WhatsApp.</p>}
         <p className="err">{deskError}</p>
       </section>
       {c.brief && (
