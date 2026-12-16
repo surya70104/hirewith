@@ -1,6 +1,6 @@
 // The public front page: what Hirewith does. Three buttons at the top (Sign in, Sign up, Request access) each open their form in a box.
 // The address says which: /#auth, /#signup, /#request. Invite links (/signup?code=) open sign up. No hash and no invite: no box.
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api } from '../api.js';
 import { Legal } from './Pricing.jsx';
 import RequestAccess from './RequestAccess.jsx';
@@ -25,6 +25,50 @@ const boxFor = (code) => {
   if (hash === '#auth') return 'signin';
   return !hash && (code || window.location.pathname === '/signup') ? 'signup' : '';
 };
+
+const STEPS = [
+  ['01', 'Tell us the role', 'A short hiring-manager form: skills, experience, location, pay, assignment.'],
+  ['02', 'Find candidates', 'Apply page on Google Jobs, free portals, and a sourcing copilot you approve.'],
+  ['03', 'Run your journey', 'One click sends each applicant a personal intro on your WhatsApp or email, asking for exactly what that role needs. Then your stages, assignments and ranked candidates with clear reasons.'],
+  ['04', 'Pay per hire', 'Free to start. Rs 4,999 only when a hire joins, or a flat monthly plan.'],
+];
+
+// the four steps, as a row that scrolls sideways: swipe, drag, or use the arrows
+function HowItWorks() {
+  const track = useRef(null);
+  const drag = useRef(null);
+  const [edge, setEdge] = useState({ start: true, end: false });
+  const measure = () => {
+    const t = track.current;
+    if (t) setEdge({ start: t.scrollLeft < 8, end: t.scrollLeft + t.clientWidth >= t.scrollWidth - 8 });
+  };
+  useEffect(() => { measure(); window.addEventListener('resize', measure); return () => window.removeEventListener('resize', measure); }, []);
+  const slide = (dir) => {
+    const t = track.current;
+    const card = t.querySelector('.how-card');
+    t.scrollBy({ left: dir * (card.offsetWidth + 16), behavior: 'smooth' });
+  };
+  const stop = () => { drag.current = null; track.current?.classList.remove('dragging'); };
+  return (
+    <section className="how" id="how" aria-label="What Hirewith does">
+      {!edge.start && <button type="button" className="how-arrow prev" aria-label="Previous" onClick={() => slide(-1)}>‹</button>}
+      {!edge.end && <button type="button" className="how-arrow next" aria-label="Next" onClick={() => slide(1)}>›</button>}
+      <div className="how-track" ref={track} tabIndex={0} onScroll={measure}
+        onPointerDown={(e) => { if (e.pointerType === 'mouse') { drag.current = { x: e.clientX, left: track.current.scrollLeft }; } }}
+        onPointerMove={(e) => {
+          if (!drag.current) return;
+          const moved = e.clientX - drag.current.x;
+          if (Math.abs(moved) > 4) track.current.classList.add('dragging');
+          track.current.scrollLeft = drag.current.left - moved;
+        }}
+        onPointerUp={stop} onPointerLeave={stop}>
+        {STEPS.map(([n, title, text]) => (
+          <div key={n} className="how-card"><span className="how-num">{n}</span><h3>{title}</h3><p>{text}</p></div>
+        ))}
+      </div>
+    </section>
+  );
+}
 
 export default function Auth({ onSignedIn }) {
   const code = new URLSearchParams(window.location.search).get('code') || '';
@@ -73,14 +117,7 @@ export default function Auth({ onSignedIn }) {
           <div className="cta"><a className="btn glow" href="#signup">{code ? 'Create your account' : 'Get started'} →</a><a className="btn soft" href="/pricing">See pricing</a></div>
         </div>
       </section>
-      <div className="steps" id="how">
-        {[['01', 'Tell us the role', 'A short hiring-manager form: skills, experience, location, pay, assignment.'],
-          ['02', 'Find candidates', 'Apply page on Google Jobs, free portals, and a sourcing copilot you approve.'],
-          ['03', 'Run your journey', 'One click sends each applicant a personal intro on your WhatsApp or email, asking for exactly what that role needs. Then your stages, assignments and ranked candidates with clear reasons.'],
-          ['04', 'Pay per hire', 'Free to start. Rs 4,999 only when a hire joins, or a flat monthly plan.']].map(([n, title, text]) => (
-            <div key={n} className="card"><span className="num">{n}</span><h3>{title}</h3><p className="hint">{text}</p></div>
-        ))}
-      </div>
+      <HowItWorks />
       {box && (
         <div className="modal" role="dialog" aria-modal="true" aria-label={box === 'signin' ? 'Sign in' : box === 'signup' ? 'Sign up' : 'Request access'}>
           <div className="modal-back" onClick={close} />

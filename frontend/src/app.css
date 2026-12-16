@@ -73,3 +73,21 @@ header.top .tb-req:hover{border-color:var(--blue);color:var(--blue-d);background
 .cta .soft:hover{text-decoration:none;border-color:var(--blue);color:var(--blue-d);transform:translateY(-2px);box-shadow:0 8px 18px -8px rgb(37 99 235 / .4)}
 .cta{display:flex;gap:12px;justify-content:center;flex-wrap:wrap}
 @media (prefers-reduced-motion:reduce){header.top .tb,.cta .glow,.cta .soft,header.top .tb-up::after{transition:none}header.top .tb:hover,.cta .glow:hover,.cta .soft:hover{transform:none}}
+
+/* the four steps: a row that scrolls sideways */
+.how{position:relative;max-width:1000px;margin:0 auto;padding:44px 0 36px}
+.how-track{display:flex;gap:16px;overflow-x:auto;scroll-snap-type:x mandatory;scroll-padding:0 20px;padding:6px 20px 18px;scrollbar-width:none;-webkit-overflow-scrolling:touch;cursor:grab;outline:0}
+.how-track::-webkit-scrollbar{display:none}
+.how-track.dragging{scroll-snap-type:none;cursor:grabbing;user-select:none}
+.how-track:focus-visible{box-shadow:0 0 0 2px var(--blue);border-radius:14px}
+.how-card{flex:0 0 min(310px,78vw);scroll-snap-align:start;background:#fff;border:1px solid var(--line);border-radius:16px;padding:22px 22px 26px;box-shadow:0 1px 2px rgb(16 24 40 / .04);position:relative;overflow:hidden;transition:transform .2s ease,box-shadow .2s ease}
+.how-card::before{content:"";position:absolute;inset:0 0 auto 0;height:4px;background:linear-gradient(90deg,#3B82F6,#1D4ED8)}
+.how-card:hover{transform:translateY(-3px);box-shadow:0 14px 28px -14px rgb(37 99 235 / .45)}
+.how-num{display:inline-grid;place-items:center;width:38px;height:38px;border-radius:12px;background:var(--blue-50);border:1px solid var(--blue-100);color:var(--blue-d);font-weight:700;font-size:14px;margin-bottom:14px}
+.how-card h3{margin:0 0 8px;font-size:18px;letter-spacing:-.01em}
+.how-card p{margin:0;color:var(--mut);font-size:15px;line-height:1.6}
+.how-arrow{position:absolute;top:50%;z-index:3;width:42px;height:42px;margin-top:-30px;border-radius:50%;border:1px solid var(--line);background:#fff;color:var(--ink);font-size:26px;line-height:1;padding:0 0 3px;box-shadow:0 8px 20px -6px rgb(16 24 40 / .3);cursor:pointer;transition:transform .15s ease,background .15s ease,color .15s ease}
+.how-arrow:hover{background:var(--blue);color:#fff;border-color:var(--blue);transform:scale(1.06)}
+.how-arrow.prev{left:-6px}.how-arrow.next{right:-6px}
+@media (max-width:1040px){.how-arrow.prev{left:6px}.how-arrow.next{right:6px}}
+@media (prefers-reduced-motion:reduce){.how-card,.how-arrow{transition:none}.how-card:hover{transform:none}}
