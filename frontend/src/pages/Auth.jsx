@@ -194,7 +194,7 @@ export default function Auth({ onSignedIn }) {
           <span className="tag">Hirewith by Whhoohh</span>
           <h1>Hire the right people, fast.<br />Pay when it works.</h1>
           <p>Define your hiring journey once. Hirewith publishes your role to Google Jobs and free portals, scores applicants, sends assignments, and messages candidates on email and WhatsApp, with consent.</p>
-          <div className="cta"><a className="btn glow" href="#signup">{code ? 'Create your account' : 'Get started'} →</a><a className="btn soft" href="#pricing">See pricing</a></div>
+          <div className="cta"><a className="btn soft" href="#pricing">See pricing</a></div>
           <ul className="promise">{['Free to start', 'Pay only when a hire joins', 'Candidates apply with their consent', 'Use your own WhatsApp and email'].map((t) => <li key={t}><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg>{t}</li>)}</ul>
         </div>
         <ProductPreview />
